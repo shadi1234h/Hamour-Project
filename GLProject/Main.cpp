@@ -12,6 +12,7 @@
 
 #include "Environment.h"
 #include "Houses.h"
+#include "arcade/ArcadeZone.h"
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -22,7 +23,7 @@ float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
 // 0. شيدر خلفية البحر المتدرّجة مع تموّجات سطح الماء
-const char* bgVSrc = R"(
+const char *bgVSrc = R"(
 #version 330 core
 layout (location = 0) in vec2 aPos;
 out vec2 uv;
@@ -32,7 +33,7 @@ void main() {
 }
 )";
 
-const char* bgFSrc = R"(
+const char *bgFSrc = R"(
 #version 330 core
 in vec2 uv;
 uniform float time;
@@ -62,7 +63,7 @@ void main() {
 )";
 
 // 1. شيدر البيئة والبيوت (إضاءة شمسية مائية + Caustics + عمق فيروزي)
-const char* vSrc = R"(
+const char *vSrc = R"(
 #version 330 core
 layout (location = 0) in vec3 pos;
 layout (location = 1) in vec3 vertexColor;
@@ -82,7 +83,7 @@ void main() {
 }
 )";
 
-const char* fSrc = R"(
+const char *fSrc = R"(
 #version 330 core
 in vec3 color;
 in vec3 worldPos;
@@ -131,7 +132,7 @@ void main() {
 )";
 
 // 2. شيدر أشعة الشمس المائلة تحت الماء (God Rays)
-const char* rVSrc = R"(
+const char *rVSrc = R"(
 #version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in float aAlpha;
@@ -145,7 +146,7 @@ void main() {
 }
 )";
 
-const char* rFSrc = R"(
+const char *rFSrc = R"(
 #version 330 core
 in float vAlpha;
 uniform float time;
@@ -160,7 +161,7 @@ void main() {
 )";
 
 // 3. شيدر الفقاعات المتصاعدة
-const char* bVSrc = R"(
+const char *bVSrc = R"(
 #version 330 core
 layout (location = 0) in vec3 aPos;
 uniform mat4 view, perspective;
@@ -174,7 +175,7 @@ void main() {
 }
 )";
 
-const char* bFSrc = R"(
+const char *bFSrc = R"(
 #version 330 core
 out vec4 FragColor;
 void main() {
@@ -186,17 +187,21 @@ void main() {
 }
 )";
 
-void checkShader(GLuint shader, const char* type) {
+void checkShader(GLuint shader, const char *type)
+{
     GLint success;
     char infoLog[512];
     glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if (!success) {
+    if (!success)
+    {
         glGetShaderInfoLog(shader, 512, nullptr, infoLog);
-        std::cerr << "ERROR::SHADER::" << type << "::COMPILATION_FAILED\n" << infoLog << std::endl;
+        std::cerr << "ERROR::SHADER::" << type << "::COMPILATION_FAILED\n"
+                  << infoLog << std::endl;
     }
 }
 
-GLuint buildProgram(const char* vCode, const char* fCode) {
+GLuint buildProgram(const char *vCode, const char *fCode)
+{
     GLuint v = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(v, 1, &vCode, nullptr);
     glCompileShader(v);
@@ -215,9 +220,11 @@ GLuint buildProgram(const char* vCode, const char* fCode) {
     GLint success;
     char infoLog[512];
     glGetProgramiv(p, GL_LINK_STATUS, &success);
-    if (!success) {
+    if (!success)
+    {
         glGetProgramInfoLog(p, 512, nullptr, infoLog);
-        std::cerr << "ERROR::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
+        std::cerr << "ERROR::PROGRAM::LINKING_FAILED\n"
+                  << infoLog << std::endl;
     }
 
     glDeleteShader(v);
@@ -225,12 +232,15 @@ GLuint buildProgram(const char* vCode, const char* fCode) {
     return p;
 }
 
-void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
+void framebuffer_size_callback(GLFWwindow *window, int width, int height)
+{
     glViewport(0, 0, width, height);
 }
 
-void mouse_callback(GLFWwindow* window, double xpos, double ypos) {
-    if (firstMouse) {
+void mouse_callback(GLFWwindow *window, double xpos, double ypos)
+{
+    if (firstMouse)
+    {
         lastX = static_cast<float>(xpos);
         lastY = static_cast<float>(ypos);
         firstMouse = false;
@@ -242,14 +252,17 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos) {
     camera.processMouse(xoffset, yoffset);
 }
 
-int main() {
-    if (!glfwInit()) return -1;
+int main()
+{
+    if (!glfwInit())
+        return -1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    GLFWwindow* window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Bikini Bottom - Underwater 3D", nullptr, nullptr);
-    if (!window) {
+    GLFWwindow *window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Bikini Bottom - Underwater 3D", nullptr, nullptr);
+    if (!window)
+    {
         glfwTerminate();
         return -1;
     }
@@ -258,7 +271,8 @@ int main() {
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 
-    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
+    {
         std::cout << "Failed to initialize GLAD" << std::endl;
         return -1;
     }
@@ -267,22 +281,21 @@ int main() {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_PROGRAM_POINT_SIZE);
 
-    GLuint bgProgram     = buildProgram(bgVSrc, bgFSrc);
-    GLuint envProgram    = buildProgram(vSrc, fSrc);
-    GLuint rayProgram    = buildProgram(rVSrc, rFSrc);
+    GLuint bgProgram = buildProgram(bgVSrc, bgFSrc);
+    GLuint envProgram = buildProgram(vSrc, fSrc);
+    GLuint rayProgram = buildProgram(rVSrc, rFSrc);
     GLuint bubbleProgram = buildProgram(bVSrc, bFSrc);
 
     float bgVerts[] = {
-        -1.0f, -1.0f,  1.0f, -1.0f,  1.0f,  1.0f,
-        -1.0f, -1.0f,  1.0f,  1.0f, -1.0f,  1.0f
-    };
+        -1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f};
     unsigned int bgVAO, bgVBO;
     glGenVertexArrays(1, &bgVAO);
     glGenBuffers(1, &bgVBO);
     glBindVertexArray(bgVAO);
     glBindBuffer(GL_ARRAY_BUFFER, bgVBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(bgVerts), bgVerts, GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void *)0);
     glEnableVertexAttribArray(0);
     glBindVertexArray(0);
 
@@ -296,38 +309,44 @@ int main() {
     houses.init();
 
     float rayVerts[] = {
-        -4.0f,  78.0f,  0.0f,   1.0f,
-         4.0f,  78.0f,  0.0f,   1.0f,
-        16.0f,   0.0f,  0.0f,   0.0f,
+        -4.0f, 78.0f, 0.0f, 1.0f,
+        4.0f, 78.0f, 0.0f, 1.0f,
+        16.0f, 0.0f, 0.0f, 0.0f,
 
-        -4.0f,  78.0f,  0.0f,   1.0f,
-        16.0f,   0.0f,  0.0f,   0.0f,
-       -16.0f,   0.0f,  0.0f,   0.0f
-    };
+        -4.0f, 78.0f, 0.0f, 1.0f,
+        16.0f, 0.0f, 0.0f, 0.0f,
+        -16.0f, 0.0f, 0.0f, 0.0f};
+
+    ArcadeZone arcade(glm::vec2(88.0f, -30.0f));
+    arcade.init(env.getHeight(88.0f, -30.0f));
+
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
     glGenBuffers(1, &rayVBO);
     glBindVertexArray(rayVAO);
     glBindBuffer(GL_ARRAY_BUFFER, rayVBO);
     glBufferData(GL_ARRAY_BUFFER, sizeof(rayVerts), rayVerts, GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)0);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void *)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
     glBindVertexArray(0);
 
-    struct RaySpot { float x, z, rotY, tilt, phase; };
-    RaySpot rays[] = {
-        { -62.0f, -25.0f,  0.25f,  22.0f, 0.0f },
-        { -34.0f, -18.0f,  0.10f,  15.0f, 0.9f },
-        { -12.0f, -15.0f, -0.08f,   8.0f, 1.8f },
-        {   4.0f, -20.0f,  0.05f,  -4.0f, 2.7f },
-        {  22.0f, -22.0f,  0.12f, -12.0f, 3.6f },
-        {  48.0f, -14.0f, -0.18f, -18.0f, 4.5f },
-        {   0.0f,  22.0f,  0.08f,  10.0f, 5.4f }
+    struct RaySpot
+    {
+        float x, z, rotY, tilt, phase;
     };
+    RaySpot rays[] = {
+        {-62.0f, -25.0f, 0.25f, 22.0f, 0.0f},
+        {-34.0f, -18.0f, 0.10f, 15.0f, 0.9f},
+        {-12.0f, -15.0f, -0.08f, 8.0f, 1.8f},
+        {4.0f, -20.0f, 0.05f, -4.0f, 2.7f},
+        {22.0f, -22.0f, 0.12f, -12.0f, 3.6f},
+        {48.0f, -14.0f, -0.18f, -18.0f, 4.5f},
+        {0.0f, 22.0f, 0.08f, 10.0f, 5.4f}};
 
-    while (!glfwWindowShouldClose(window)) {
+    while (!glfwWindowShouldClose(window))
+    {
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
@@ -337,14 +356,17 @@ int main() {
 
         // زر F للتبديل بين وضع المشي على الأرض والطيران الحر
         static bool fPressed = false;
-        if (glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS && !fPressed) {
+        if (glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS && !fPressed)
+        {
             camera.WalkMode = !camera.WalkMode;
             fPressed = true;
         }
-        if (glfwGetKey(window, GLFW_KEY_F) == GLFW_RELEASE) fPressed = false;
+        if (glfwGetKey(window, GLFW_KEY_F) == GLFW_RELEASE)
+            fPressed = false;
 
         // زر R لترجيع الكاميرا لنقطة البداية
-        if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) {
+        if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS)
+        {
             camera.Position = START_POS;
             camera.Yaw = -90.0f;
             camera.Pitch = -2.0f;
@@ -354,15 +376,27 @@ int main() {
         // زر O لفتح أو إغلاق باب البيت (أو غطاء بيت بسيط) القريب منك
         static bool oPressed = false;
         bool oNow = glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS;
-        if (oNow && !oPressed) {
+        if (oNow && !oPressed)
+
+        {
             int nearHouse = camera.getNearestHouseDoor();
-            if (nearHouse != -1) {
+            if (nearHouse != -1)
+            {
                 camera.HouseDoorOpen[nearHouse] = !camera.HouseDoorOpen[nearHouse];
                 std::cout << (camera.HouseDoorOpen[nearHouse] ? "تم فتح باب البيت!" : "تم إغلاق باب البيت!") << std::endl;
             }
         }
         oPressed = oNow;
 
+        // زر L لإعادة إطلاق الصاروخ بمسار Sine Wave من القاعدة (الطالب 4)
+        // نستخدم lPressed لمنع تكرار الإطلاق عشرات المرات طالما الزر مضغوط
+        static bool lPressed = false;
+        bool lNow = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
+        if (lNow && !lPressed)
+        {
+            arcade.triggerLaunch();
+        }
+        lPressed = lNow;
         // زر Shift لمضاعفة سرعة الحركة بشكل أكبر
         camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 95.0f : 45.0f;
 
@@ -370,9 +404,11 @@ int main() {
         camera.processKeyboard(window, deltaTime, groundY, currentFrame);
 
         // تصادم اللاعب مع السيارات والمشاة (يدفش اللاعب لبرا بنعومة بدون ما يعلق)
-        if (camera.WalkMode) {
+        if (camera.WalkMode)
+        {
             traffic.checkPlayerHit(camera.Position.x, camera.Position.z);
         }
+        arcade.update(deltaTime);
 
         glClearColor(0.043f, 0.169f, 0.275f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -387,7 +423,8 @@ int main() {
 
         int winW, winH;
         glfwGetFramebufferSize(window, &winW, &winH);
-        if (winH == 0) winH = 1;
+        if (winH == 0)
+            winH = 1;
 
         glm::mat4 model(1.0f);
         glm::mat4 view = camera.getViewMatrix();
@@ -404,6 +441,7 @@ int main() {
         env.draw();
         houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
         traffic.draw(envProgram, deltaTime);
+        arcade.draw(envProgram, model);
 
         // 2. أشعة الشمس المائلة تحت الماء (God Rays)
         glDepthMask(GL_FALSE);
@@ -413,7 +451,8 @@ int main() {
         glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
         glBindVertexArray(rayVAO);
 
-        for (const auto& r : rays) {
+        for (const auto &r : rays)
+        {
             glm::mat4 rm(1.0f);
             rm = glm::translate(rm, glm::vec3(r.x, 0.0f, r.z));
             rm = glm::rotate(rm, r.rotY, glm::vec3(0.0f, 1.0f, 0.0f));
