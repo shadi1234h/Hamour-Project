@@ -13,6 +13,9 @@
 #include "Environment.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
+#include "interior/PineappleInterior.h"
+#include "interior/SquidwardInterior.h"
+#include "AudioSystem.h"
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -91,15 +94,24 @@ in float dist;
 
 uniform float time;
 uniform float alpha = 1.0;
+uniform float interiorLight = 0.0;
 out vec4 FragColor;
 
 void main() {
     vec3 dx = dFdx(worldPos);
     vec3 dy = dFdy(worldPos);
-    vec3 normal = normalize(cross(dx, dy));
+    vec3 rawNormal = cross(dx, dy);
+    float nLen = length(rawNormal);
+    vec3 normal = (nLen > 0.0001) ? (rawNormal / nLen) : vec3(0.0, 1.0, 0.0);
 
     vec3 lightDir = normalize(vec3(0.18, 1.0, 0.25));
     float diff = max(dot(normal, lightDir), 0.48);
+
+    if (interiorLight > 0.5) {
+        vec3 warm = color * vec3(1.35, 1.22, 1.02);
+        FragColor = vec4(clamp(warm, 0.0, 1.0), alpha);
+        return;
+    }
 
     float caustics = 0.0;
     if (worldPos.y < 3.5) {
@@ -281,6 +293,13 @@ int main()
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_PROGRAM_POINT_SIZE);
 
+    AudioSystem audio;
+    if (audio.init())
+    {
+        audio.playOceanLoop("assets/audio/ocean_waves.mp3", 0.30f);
+        audio.playBubblesLoop("assets/audio/Bubbles.mp3", 0.14f);
+    }
+
     GLuint bgProgram = buildProgram(bgVSrc, bgFSrc);
     GLuint envProgram = buildProgram(vSrc, fSrc);
     GLuint rayProgram = buildProgram(rVSrc, rFSrc);
@@ -306,7 +325,20 @@ int main()
     traffic.init();
 
     ConchStreetHouses houses;
+    houses.setHouseScale(UnderwaterCamera::HOUSE_SCALE);
     houses.init();
+
+    glm::vec3 pineappleCenter = UnderwaterCamera::getScaledHouseCenter(2);
+    float pineappleRadius = 6.4f * UnderwaterCamera::HOUSE_SCALE;
+    float pineappleHeight = 7.4f * UnderwaterCamera::HOUSE_SCALE;
+    PineappleInterior pineappleInterior(pineappleCenter, pineappleRadius, pineappleHeight);
+    pineappleInterior.init();
+
+    glm::vec3 squidCenter = glm::vec3(0.0f, 0.0f, -18.0f);
+    float squidRadius = 6.2f * UnderwaterCamera::HOUSE_SCALE;
+    float squidHeight = 17.5f * UnderwaterCamera::HOUSE_SCALE;
+    SquidwardInterior squidInterior(squidCenter, squidRadius, squidHeight);
+    squidInterior.init();
 
     float rayVerts[] = {
         -4.0f, 78.0f, 0.0f, 1.0f,
@@ -351,6 +383,8 @@ int main()
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
+        audio.update();
+
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window, true);
 
@@ -373,7 +407,7 @@ int main()
             camera.processMouse(0.0f, 0.0f);
         }
 
-        // زر O لفتح أو إغلاق باب البيت (أو غطاء بيت بسيط) القريب منك
+        // زر O لفتح أو إغلاق باب البيت القريب منك
         static bool oPressed = false;
         bool oNow = glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS;
         if (oNow && !oPressed)
@@ -383,11 +417,15 @@ int main()
             {
                 camera.HouseDoorOpen[nearHouse] = !camera.HouseDoorOpen[nearHouse];
                 std::cout << (camera.HouseDoorOpen[nearHouse] ? "تم فتح باب البيت!" : "تم إغلاق باب البيت!") << std::endl;
+                audio.playOneShot(camera.HouseDoorOpen[nearHouse]
+                                      ? "assets/audio/door_open.mp3"
+                                      : "assets/audio/door_close.mp3",
+                                  0.85f);
             }
         }
         oPressed = oNow;
 
-        // زر L لإعادة إطلاق الصاروخ بمسار Sine Wave من القاعدة (الطالب 4)
+        // زر L لإعادة إطلاق الصاروخ بمسار Sine Wave من القاعدة
         static bool lPressed = false;
         bool lNow = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
         if (lNow && !lPressed)
@@ -402,7 +440,7 @@ int main()
         float groundY = env.getHeight(camera.Position.x, camera.Position.z);
         camera.processKeyboard(window, deltaTime, groundY, currentFrame);
 
-        // تصادم اللاعب مع السيارات والمشاة (يدفش اللاعب لبرا بنعومة بدون ما يعلق)
+        // تصادم اللاعب مع السيارات والمشاة
         if (camera.WalkMode)
         {
             traffic.checkPlayerHit(camera.Position.x, camera.Position.z);
@@ -413,16 +451,26 @@ int main()
 
         arcade.update(deltaTime);
 
-        glClearColor(0.043f, 0.169f, 0.275f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        bool insidePineapple = pineappleInterior.isInside(camera.Position);
+        bool insideSquidward = !insidePineapple && squidInterior.isInside(camera.Position);
+        bool insideAnyHouse = insidePineapple || insideSquidward;
 
-        // 0. خلفية البحر المتدرّجة مع تموّجات السطح
-        glDisable(GL_DEPTH_TEST);
-        glUseProgram(bgProgram);
-        glUniform1f(glGetUniformLocation(bgProgram, "time"), currentFrame);
-        glBindVertexArray(bgVAO);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
-        glEnable(GL_DEPTH_TEST);
+        audio.setAmbientVolumes(insideAnyHouse ? 0.05f : 0.30f,
+                                insideAnyHouse ? 0.03f : 0.14f);
+
+        if (insidePineapple)
+        {
+            glClearColor(0.32f, 0.21f, 0.10f, 1.0f);
+        }
+        else if (insideSquidward)
+        {
+            glClearColor(0.14f, 0.22f, 0.27f, 1.0f);
+        }
+        else
+        {
+            glClearColor(0.043f, 0.169f, 0.275f, 1.0f);
+        }
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         int winW, winH;
         glfwGetFramebufferSize(window, &winW, &winH);
@@ -431,52 +479,102 @@ int main()
 
         glm::mat4 model(1.0f);
         glm::mat4 view = camera.getViewMatrix();
-        glm::mat4 perspective = glm::perspective(glm::radians(75.0f), (float)winW / (float)winH, 0.1f, 500.0f);
+        glm::mat4 perspective = glm::perspective(glm::radians(75.0f), (float)winW / (float)winH, 0.25f, 500.0f);
 
-        // 1. البيئة والبيوت (مع حركة الأبواب) والسيارات والمشاة
-        glUseProgram(envProgram);
-        glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
-        glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(envProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(envProgram, "time"), currentFrame);
-        glUniform1f(glGetUniformLocation(envProgram, "alpha"), 1.0f);
+        pineappleInterior.update(deltaTime, camera.HouseDoorOpen[2]);
 
-        env.draw();
-        houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
-        traffic.draw(envProgram, deltaTime);
-        arcade.draw(envProgram, model);
-
-        // 2. أشعة الشمس المائلة تحت الماء (God Rays)
-        glDepthMask(GL_FALSE);
-        glUseProgram(rayProgram);
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
-        glBindVertexArray(rayVAO);
-
-        for (const auto &r : rays)
+        if (insidePineapple)
         {
-            glm::mat4 rm(1.0f);
-            rm = glm::translate(rm, glm::vec3(r.x, 0.0f, r.z));
-            rm = glm::rotate(rm, r.rotY, glm::vec3(0.0f, 1.0f, 0.0f));
-            rm = glm::rotate(rm, glm::radians(r.tilt), glm::vec3(0.0f, 0.0f, 1.0f));
-            glUniformMatrix4fv(glGetUniformLocation(rayProgram, "model"), 1, GL_FALSE, glm::value_ptr(rm));
-            glUniform1f(glGetUniformLocation(rayProgram, "rayPhase"), r.phase);
-            glDrawArrays(GL_TRIANGLES, 0, 6);
+            glUseProgram(envProgram);
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(envProgram, "time"), currentFrame);
+            glUniform1f(glGetUniformLocation(envProgram, "alpha"), 1.0f);
+
+            int interiorLoc = glGetUniformLocation(envProgram, "interiorLight");
+            if (interiorLoc >= 0)
+                glUniform1f(interiorLoc, 1.0f);
+
+            pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
         }
-        glDepthMask(GL_TRUE);
+        else if (insideSquidward)
+        {
+            glUseProgram(envProgram);
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(envProgram, "time"), currentFrame);
+            glUniform1f(glGetUniformLocation(envProgram, "alpha"), 1.0f);
 
-        // 3. الفقاعات
-        glUseProgram(bubbleProgram);
-        glUniformMatrix4fv(glGetUniformLocation(bubbleProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(bubbleProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(bubbleProgram, "time"), currentFrame);
+            int interiorLoc = glGetUniformLocation(envProgram, "interiorLight");
+            if (interiorLoc >= 0)
+                glUniform1f(interiorLoc, 1.0f);
 
-        env.drawBubbles();
+            squidInterior.draw(envProgram);
+        }
+        else
+        {
+            // 0. خلفية البحر المتدرّجة مع تموّجات السطح
+            glDisable(GL_DEPTH_TEST);
+            glUseProgram(bgProgram);
+            glUniform1f(glGetUniformLocation(bgProgram, "time"), currentFrame);
+            glBindVertexArray(bgVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            glEnable(GL_DEPTH_TEST);
+
+            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي
+            glUseProgram(envProgram);
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(envProgram, "time"), currentFrame);
+            glUniform1f(glGetUniformLocation(envProgram, "alpha"), 1.0f);
+
+            int interiorLoc = glGetUniformLocation(envProgram, "interiorLight");
+            if (interiorLoc >= 0)
+                glUniform1f(interiorLoc, 0.0f);
+
+            env.draw();
+            houses.draw(envProgram, camera.HouseDoorOpen, deltaTime, false);
+            pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
+            traffic.draw(envProgram, deltaTime);
+            arcade.draw(envProgram, model);
+
+            // 2. أشعة الشمس المائلة تحت الماء (God Rays)
+            glDepthMask(GL_FALSE);
+            glUseProgram(rayProgram);
+            glUniformMatrix4fv(glGetUniformLocation(rayProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(rayProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
+            glBindVertexArray(rayVAO);
+
+            for (const auto &r : rays)
+            {
+                glm::mat4 rm(1.0f);
+                rm = glm::translate(rm, glm::vec3(r.x, 0.0f, r.z));
+                rm = glm::rotate(rm, r.rotY, glm::vec3(0.0f, 1.0f, 0.0f));
+                rm = glm::rotate(rm, glm::radians(r.tilt), glm::vec3(0.0f, 0.0f, 1.0f));
+                glUniformMatrix4fv(glGetUniformLocation(rayProgram, "model"), 1, GL_FALSE, glm::value_ptr(rm));
+                glUniform1f(glGetUniformLocation(rayProgram, "rayPhase"), r.phase);
+                glDrawArrays(GL_TRIANGLES, 0, 6);
+            }
+            glDepthMask(GL_TRUE);
+
+            // 3. الفقاعات
+            glUseProgram(bubbleProgram);
+            glUniformMatrix4fv(glGetUniformLocation(bubbleProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(bubbleProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(bubbleProgram, "time"), currentFrame);
+
+            env.drawBubbles();
+        }
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+
+    audio.shutdown();
 
     glDeleteVertexArrays(1, &bgVAO);
     glDeleteBuffers(1, &bgVBO);
