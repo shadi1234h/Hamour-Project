@@ -13,6 +13,8 @@
 #include "Environment.h"
 #include "Houses.h"
 #include "interior/PineappleInterior.h"
+#include "interior/SquidwardInterior.h"
+#include "AudioSystem.h"
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -273,6 +275,12 @@ int main() {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_PROGRAM_POINT_SIZE);
 
+    AudioSystem audio;
+    if (audio.init()) {
+        audio.playOceanLoop("assets/audio/ocean_waves.mp3", 0.30f);
+        audio.playBubblesLoop("assets/audio/Bubbles.mp3", 0.14f);
+    }
+
     GLuint bgProgram     = buildProgram(bgVSrc, bgFSrc);
     GLuint envProgram    = buildProgram(vSrc, fSrc);
     GLuint rayProgram    = buildProgram(rVSrc, rFSrc);
@@ -307,6 +315,12 @@ int main() {
     float pineappleHeight = 7.4f * UnderwaterCamera::HOUSE_SCALE;
     PineappleInterior pineappleInterior(pineappleCenter, pineappleRadius, pineappleHeight);
     pineappleInterior.init();
+
+    glm::vec3 squidCenter = glm::vec3(0.0f, 0.0f, -18.0f);
+    float squidRadius = 6.2f * UnderwaterCamera::HOUSE_SCALE;
+    float squidHeight = 17.5f * UnderwaterCamera::HOUSE_SCALE;
+    SquidwardInterior squidInterior(squidCenter, squidRadius, squidHeight);
+    squidInterior.init();
 
     float rayVerts[] = {
         -4.0f,  78.0f,  0.0f,   1.0f,
@@ -345,6 +359,8 @@ int main() {
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
 
+        audio.update();
+
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window, true);
 
@@ -369,6 +385,9 @@ int main() {
             if (nearHouse != -1) {
                 camera.HouseDoorOpen[nearHouse] = !camera.HouseDoorOpen[nearHouse];
                 std::cout << (camera.HouseDoorOpen[nearHouse] ? "تم فتح باب البيت!" : "تم إغلاق باب البيت!") << std::endl;
+                audio.playOneShot(camera.HouseDoorOpen[nearHouse]
+                    ? "assets/audio/door_open.mp3"
+                    : "assets/audio/door_close.mp3", 0.85f);
             }
         }
         oPressed = oNow;
@@ -383,10 +402,19 @@ int main() {
         }
 
         bool insidePineapple = pineappleInterior.isInside(camera.Position);
+        bool insideSquidward = !insidePineapple && squidInterior.isInside(camera.Position);
+        bool insideAnyHouse  = insidePineapple || insideSquidward;
 
-        glClearColor(insidePineapple ? 0.32f : 0.043f,
-                     insidePineapple ? 0.21f : 0.169f,
-                     insidePineapple ? 0.10f : 0.275f, 1.0f);
+        audio.setAmbientVolumes(insideAnyHouse ? 0.05f : 0.30f,
+                                insideAnyHouse ? 0.03f : 0.14f);
+
+        if (insidePineapple) {
+            glClearColor(0.32f, 0.21f, 0.10f, 1.0f);
+        } else if (insideSquidward) {
+            glClearColor(0.14f, 0.22f, 0.27f, 1.0f);
+        } else {
+            glClearColor(0.043f, 0.169f, 0.275f, 1.0f);
+        }
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         int winW, winH;
@@ -395,7 +423,7 @@ int main() {
 
         glm::mat4 model(1.0f);
         glm::mat4 view = camera.getViewMatrix();
-        glm::mat4 perspective = glm::perspective(glm::radians(75.0f), (float)winW / (float)winH, 0.1f, 500.0f);
+        glm::mat4 perspective = glm::perspective(glm::radians(75.0f), (float)winW / (float)winH, 0.25f, 500.0f);
 
         pineappleInterior.update(deltaTime, camera.HouseDoorOpen[2]);
 
@@ -411,6 +439,18 @@ int main() {
             if (interiorLoc >= 0) glUniform1f(interiorLoc, 1.0f);
 
             pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
+        } else if (insideSquidward) {
+            glUseProgram(envProgram);
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
+            glUniformMatrix4fv(glGetUniformLocation(envProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
+            glUniform1f(glGetUniformLocation(envProgram, "time"), currentFrame);
+            glUniform1f(glGetUniformLocation(envProgram, "alpha"), 1.0f);
+
+            int interiorLoc = glGetUniformLocation(envProgram, "interiorLight");
+            if (interiorLoc >= 0) glUniform1f(interiorLoc, 1.0f);
+
+            squidInterior.draw(envProgram);
         } else {
             glDisable(GL_DEPTH_TEST);
             glUseProgram(bgProgram);
@@ -430,7 +470,7 @@ int main() {
             if (interiorLoc >= 0) glUniform1f(interiorLoc, 0.0f);
 
             env.draw();
-            houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
+            houses.draw(envProgram, camera.HouseDoorOpen, deltaTime, false);
             pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
             traffic.draw(envProgram, deltaTime);
 
@@ -463,6 +503,8 @@ int main() {
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
+
+    audio.shutdown();
 
     glDeleteVertexArrays(1, &bgVAO);
     glDeleteBuffers(1, &bgVBO);
