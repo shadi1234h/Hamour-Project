@@ -387,3 +387,98 @@ void ArcadeZone::draw(GLuint envProgram, const glm::mat4 &baseModel)
 
     glBindVertexArray(0);
 }
+
+// ==========================================
+// دوال التصادم لمنصة الصاروخ والدولاب المائي
+// ==========================================
+
+bool ArcadeZone::checkCollision(const glm::vec3 &pos, float playerRadius) const
+{
+    glm::vec2 localXZ(pos.x - m_centerXZ.x, pos.z - m_centerXZ.y);
+    float localY = pos.y - m_groundY;
+
+    // 1. منصة الصاروخ (أسطوانة نصف قطرها السفلي 13.0 وارتفاع الدعامات 6.0)
+    float distPad = glm::length(localXZ);
+    if (localY >= -1.0f && localY <= 6.5f)
+    {
+        if (distPad < (13.0f + playerRadius))
+            return true;
+    }
+
+    // 2. قاعدة وحامل الدولاب المائي (الملاهي)
+    glm::vec2 wheelCenterXZ(34.0f, 0.0f);
+    float dx = std::fabs(localXZ.x - wheelCenterXZ.x);
+    float dz = std::fabs(localXZ.y - wheelCenterXZ.y);
+
+    // صندوق القاعدة
+    if (localY >= -1.0f && localY <= 2.5f)
+    {
+        if (dx < (12.0f + playerRadius) && dz < (2.75f + playerRadius))
+            return true;
+    }
+
+    // جسم الدولاب الدائري والمقاعد
+    if (localY > 2.5f && localY <= 35.0f)
+    {
+        float dy = localY - 18.5f;
+        float distInWheelPlane = std::sqrt(dx * dx + dy * dy);
+        if (distInWheelPlane < (16.0f + playerRadius) && dz < (3.2f + playerRadius))
+            return true;
+    }
+
+    return false;
+}
+
+glm::vec3 ArcadeZone::resolveCollision(const glm::vec3 &pos, float playerRadius) const
+{
+    glm::vec3 result = pos;
+    glm::vec2 localXZ(result.x - m_centerXZ.x, result.z - m_centerXZ.y);
+    float localY = result.y - m_groundY;
+
+    // 1. دفع اللاعب خارج منصة الصاروخ (Cylinder Push Out)
+    if (localY >= -1.0f && localY <= 6.5f)
+    {
+        float padRadius = 13.0f + playerRadius;
+        float dist = glm::length(localXZ);
+        if (dist < padRadius)
+        {
+            if (dist < 0.001f)
+                localXZ = glm::vec2(padRadius, 0.0f);
+            else
+                localXZ = (localXZ / dist) * padRadius;
+
+            result.x = m_centerXZ.x + localXZ.x;
+            result.z = m_centerXZ.y + localXZ.y;
+        }
+    }
+
+    // 2. دفع اللاعب خارج قاعدة وحامل الدولاب المائي (AABB Push Out)
+    float halfX = 12.0f + playerRadius;
+    float halfZ = 3.2f + playerRadius;
+
+    if (localY >= -1.0f && localY <= 35.0f)
+    {
+        float relX = localXZ.x - 34.0f;
+        float relZ = localXZ.y - 0.0f;
+
+        if (std::fabs(relX) < halfX && std::fabs(relZ) < halfZ)
+        {
+            float dy = localY - 18.5f;
+            bool hitsBase = (localY <= 2.5f);
+            bool hitsWheel = (localY > 2.5f && std::sqrt(relX * relX + dy * dy) < (16.0f + playerRadius));
+
+            if (hitsBase || hitsWheel)
+            {
+                float penX = halfX - std::fabs(relX);
+                float penZ = halfZ - std::fabs(relZ);
+
+                if (penX < penZ)
+                    result.x += (relX >= 0.0f ? penX : -penX);
+                else
+                    result.z += (relZ >= 0.0f ? penZ : -penZ);
+            }
+        }
+    }
+
+    return result;
+}

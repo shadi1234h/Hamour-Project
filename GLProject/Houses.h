@@ -16,10 +16,16 @@ private:
     unsigned int VAO, VBO;
     size_t vertexCount;
 
+    unsigned int squidVAO, squidVBO;
+    size_t squidVertexCount;
+
     unsigned int doorVAO[3], doorVBO[3];
     size_t doorVertexCount[3];
     float doorAngle[3] = { 0.0f, 0.0f, 0.0f };
     glm::vec3 doorHinge[3];
+
+    glm::vec3 streetCenter = glm::vec3(0.0f, 0.0f, -18.0f);
+    float houseScale = 1.35f;
 
     void addTri(std::vector<float>& verts, glm::vec3 a, glm::vec3 b, glm::vec3 c,
                 float r, float g, float b_col) {
@@ -152,7 +158,7 @@ private:
         addBox(verts, glm::vec3(x - 1.8f, 2.6f, z + 6.0f), glm::vec3(0.45f, 5.4f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
         addBox(verts, glm::vec3(x + 1.8f, 2.6f, z + 6.0f), glm::vec3(0.45f, 5.4f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
         addBox(verts, glm::vec3(x, 5.3f, z + 6.0f), glm::vec3(4.05f, 0.45f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
-        addBox(verts, glm::vec3(x, 2.55f, z + 5.95f), glm::vec3(3.15f, 5.1f, 0.45f), 0.04f, 0.05f, 0.08f);
+        addBox(verts, glm::vec3(x, 2.55f, z + 5.95f), glm::vec3(3.15f, 5.1f, 0.45f), 0.26f, 0.19f, 0.14f);
         addBox(verts, glm::vec3(x, 0.14f, z + 6.75f), glm::vec3(3.8f, 0.28f, 1.1f), 0.36f, 0.42f, 0.46f);
 
         doorHinge[1] = glm::vec3(x - 1.55f, 0.0f, z + 6.32f);
@@ -185,7 +191,7 @@ private:
         addCylinder(verts, glm::vec3(x + 6.4f, 14.9f, z), 0.95f, 0.95f, 0.35f, 12, 0.45f, 0.52f, 0.62f);
 
         addFrontCircle(verts, glm::vec3(x, 2.5f, z + 6.32f), 2.55f, 16, 0.58f, 0.68f, 0.78f);
-        addBox(verts, glm::vec3(x, 2.0f, z + 6.36f), glm::vec3(3.9f, 4.0f, 0.35f), 0.04f, 0.05f, 0.08f);
+        addBox(verts, glm::vec3(x, 2.0f, z + 6.36f), glm::vec3(3.9f, 4.0f, 0.35f), 0.28f, 0.18f, 0.10f);
         addBox(verts, glm::vec3(x, 0.14f, z + 7.05f), glm::vec3(4.3f, 0.28f, 1.1f), 0.52f, 0.60f, 0.68f);
 
         doorHinge[2] = glm::vec3(x - 1.95f, 0.0f, z + 6.58f);
@@ -216,7 +222,9 @@ private:
     }
 
 public:
-    ConchStreetHouses() : VAO(0), VBO(0), vertexCount(0) {
+    ConchStreetHouses()
+        : VAO(0), VBO(0), vertexCount(0),
+          squidVAO(0), squidVBO(0), squidVertexCount(0) {
         for (int i = 0; i < 3; i++) {
             doorVAO[i] = 0;
             doorVBO[i] = 0;
@@ -224,27 +232,42 @@ public:
         }
     }
 
+    void setHouseScale(float s) { houseScale = s; }
+    float getHouseScale() const { return houseScale; }
+
     void init() {
-        std::vector<float> verts;
+        std::vector<float> otherVerts;
+        std::vector<float> squidVerts;
         std::vector<float> doorVerts[3];
 
-        buildPatrickHouse(verts, doorVerts[0], -28.0f, -18.0f);
-        buildSquidwardHouse(verts, doorVerts[1], 0.0f, -18.0f);
-        buildSpongeBobHouse(verts, doorVerts[2], 28.0f, -18.0f);
+        buildPatrickHouse(otherVerts, doorVerts[0], -28.0f, -18.0f);
+        buildSquidwardHouse(squidVerts, doorVerts[1], 0.0f, -18.0f);
+        buildSpongeBobHouse(otherVerts, doorVerts[2], 28.0f, -18.0f);
 
-        uploadMesh(VAO, VBO, vertexCount, verts);
+        uploadMesh(VAO, VBO, vertexCount, otherVerts);
+        uploadMesh(squidVAO, squidVBO, squidVertexCount, squidVerts);
         for (int i = 0; i < 3; i++) {
             uploadMesh(doorVAO[i], doorVBO[i], doorVertexCount[i], doorVerts[i]);
         }
     }
 
-    void draw(unsigned int program, const bool doorOpen[3], float deltaTime) {
+    void draw(unsigned int program, const bool doorOpen[3], float deltaTime, bool hideSquidward = false) {
         int modelLoc = glGetUniformLocation(program, "model");
+        int alphaLoc = glGetUniformLocation(program, "alpha");
         glm::mat4 identity(1.0f);
 
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
+        glm::mat4 housesModel = glm::translate(identity, streetCenter);
+        housesModel = glm::scale(housesModel, glm::vec3(houseScale));
+        housesModel = glm::translate(housesModel, -streetCenter);
+
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(housesModel));
         glBindVertexArray(VAO);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertexCount));
+
+        if (!hideSquidward) {
+            glBindVertexArray(squidVAO);
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(squidVertexCount));
+        }
 
         for (int i = 0; i < 3; i++) {
             float target = doorOpen[i] ? (i == 0 ? 75.0f : 90.0f) : 0.0f;
@@ -252,19 +275,30 @@ public:
             if (doorAngle[i] < target) doorAngle[i] = glm::min(doorAngle[i] + speed, target);
             if (doorAngle[i] > target) doorAngle[i] = glm::max(doorAngle[i] - speed, target);
 
+            if (hideSquidward && i == 1) continue;
+
+            glm::vec3 scaledHinge = streetCenter + (doorHinge[i] - streetCenter) * houseScale;
+
             glm::mat4 m(1.0f);
-            m = glm::translate(m, doorHinge[i]);
+            m = glm::translate(m, scaledHinge);
             if (i == 0) {
                 m = glm::rotate(m, glm::radians(-doorAngle[i]), glm::vec3(1.0f, 0.0f, 0.0f));
             } else {
                 m = glm::rotate(m, glm::radians(-doorAngle[i]), glm::vec3(0.0f, 1.0f, 0.0f));
             }
+            m = glm::scale(m, glm::vec3(houseScale));
             glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(m));
+
+            // الباب يظل مصمتاً تماماً دائماً بدون شفافية
+            if (alphaLoc >= 0) {
+                glUniform1f(alphaLoc, 1.0f);
+            }
 
             glBindVertexArray(doorVAO[i]);
             glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(doorVertexCount[i]));
         }
 
+        if (alphaLoc >= 0) glUniform1f(alphaLoc, 1.0f);
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
         glBindVertexArray(0);
     }
@@ -272,6 +306,8 @@ public:
     ~ConchStreetHouses() {
         glDeleteVertexArrays(1, &VAO);
         glDeleteBuffers(1, &VBO);
+        glDeleteVertexArrays(1, &squidVAO);
+        glDeleteBuffers(1, &squidVBO);
         for (int i = 0; i < 3; i++) {
             glDeleteVertexArrays(1, &doorVAO[i]);
             glDeleteBuffers(1, &doorVBO[i]);

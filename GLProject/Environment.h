@@ -15,6 +15,10 @@
 
 class UnderwaterCamera {
 public:
+    static constexpr float HOUSE_SCALE = 1.35f;
+    static constexpr float STREET_CENTER_X = 0.0f;
+    static constexpr float STREET_CENTER_Z = -18.0f;
+
     glm::vec3 Position;
     glm::vec3 Front;
     glm::vec3 Up;
@@ -35,6 +39,19 @@ public:
         updateVectors();
     }
 
+    static glm::vec2 scaleAroundStreet(float x, float z, float scale = HOUSE_SCALE) {
+        return glm::vec2(
+            STREET_CENTER_X + (x - STREET_CENTER_X) * scale,
+            STREET_CENTER_Z + (z - STREET_CENTER_Z) * scale
+        );
+    }
+
+    static glm::vec3 getScaledHouseCenter(int index, float scale = HOUSE_SCALE) {
+        static const float baseX[3] = { -28.0f, 0.0f, 28.0f };
+        glm::vec2 xz = scaleAroundStreet(baseX[index], -18.0f, scale);
+        return glm::vec3(xz.x, 0.0f, xz.y);
+    }
+
     glm::mat4 getViewMatrix() const {
         return glm::lookAt(Position, Position + Front, Up);
     }
@@ -42,23 +59,63 @@ public:
     bool blocksMovement(float oldX, float oldZ, float newX, float newZ, const char** blockedName = nullptr) const {
         struct Round { const char* name; float x, z, r, doorHalf; };
 
-        static const Round houses[3] = {
-            { "بيت بسيط",     -28.0f, -18.0f, 6.8f, 3.2f },
-            { "بيت شفيق",       0.0f, -18.0f, 6.0f, 2.8f },
-            { "بيت سبونج بوب", 28.0f, -18.0f, 6.4f, 3.0f }
+        const float playerRadius = 1.8f; // هامش أمان عشان الكاميرا ما تخترق الجدار من برّا أو من جوا
+        const glm::vec2 c0 = scaleAroundStreet(-28.0f, -18.0f);
+        const glm::vec2 c1 = scaleAroundStreet(  0.0f, -18.0f);
+        const glm::vec2 c2 = scaleAroundStreet( 28.0f, -18.0f);
+
+        const Round houses[3] = {
+            { "بيت بسيط",     c0.x, c0.y, 6.8f * HOUSE_SCALE, 3.2f * HOUSE_SCALE },
+            { "بيت شفيق",       c1.x, c1.y, 6.0f * HOUSE_SCALE, 2.8f * HOUSE_SCALE },
+            { "بيت سبونج بوب", c2.x, c2.y, 6.4f * HOUSE_SCALE, 3.0f * HOUSE_SCALE }
         };
+
         for (int i = 0; i < 3; i++) {
             const auto& b = houses[i];
             float dOld = std::hypot(oldX - b.x, oldZ - b.z);
             float dNew = std::hypot(newX - b.x, newZ - b.z);
             bool inDoorZone = std::fabs(newX - b.x) <= b.doorHalf && newZ > b.z;
 
-            if ((dOld < b.r) != (dNew < b.r)) {
-                if (inDoorZone && HouseDoorOpen[i]) {
-                } else {
+            float outerR = b.r + playerRadius; // حد الدخول من برّا
+            float innerR = b.r - playerRadius; // حد الاصطدام بالجدار من جوا (يمنع الكاميرا تشوف برّا)
+
+            // 1. إذا كنت برّا وحاولت تفوت لجوا
+            if (dOld >= outerR && dNew < outerR) {
+                if (!(inDoorZone && HouseDoorOpen[i])) {
                     if (blockedName) *blockedName = b.name;
                     return true;
                 }
+            }
+
+            // 2. إذا كنت جوا وحاولت تطلع أو تفوت بالحيط
+            if (dOld <= innerR && dNew > innerR) {
+                if (!(inDoorZone && HouseDoorOpen[i])) {
+                    if (blockedName) *blockedName = b.name;
+                    return true;
+                }
+            }
+        }
+
+        // تصادم مع دفة الباب نفسها لما يكون مفتوح (90 درجة للأمام)
+        const float doorWidth[3] = { 0.0f, 3.1f * HOUSE_SCALE, 3.9f * HOUSE_SCALE };
+        const float doorBaseHingeX[3] = { -28.0f, -1.55f, 28.0f - 1.95f };
+        const float doorBaseHingeZ[3] = { -18.0f, -18.0f + 6.32f, -18.0f + 6.58f };
+
+        for (int i = 1; i <= 2; i++) {
+            if (!HouseDoorOpen[i]) continue;
+
+            glm::vec2 hinge = scaleAroundStreet(doorBaseHingeX[i], doorBaseHingeZ[i]);
+            float minX = hinge.x - 0.3f * HOUSE_SCALE - playerRadius;
+            float maxX = hinge.x + 0.3f * HOUSE_SCALE + playerRadius;
+            float minZ = hinge.y - playerRadius;
+            float maxZ = hinge.y + doorWidth[i] + playerRadius;
+
+            bool wasIn  = (oldX > minX && oldX < maxX && oldZ > minZ && oldZ < maxZ);
+            bool willIn = (newX > minX && newX < maxX && newZ > minZ && newZ < maxZ);
+
+            if (willIn && !wasIn) {
+                if (blockedName) *blockedName = (i == 1) ? "باب شفيق" : "باب سبونج بوب";
+                return true;
             }
         }
 
@@ -72,8 +129,9 @@ public:
             { "برج المدينة",   62.0f, -62.0f, 4.6f, 0.0f }
         };
         for (const auto& obs : obstacles) {
-            bool was  = std::hypot(oldX - obs.x, oldZ - obs.z) < obs.r;
-            bool will = std::hypot(newX - obs.x, newZ - obs.z) < obs.r;
+            float hitR = obs.r + playerRadius;
+            bool was  = std::hypot(oldX - obs.x, oldZ - obs.z) < hitR;
+            bool will = std::hypot(newX - obs.x, newZ - obs.z) < hitR;
             if (will && !was) {
                 if (blockedName) *blockedName = obs.name;
                 return true;
@@ -84,14 +142,13 @@ public:
     }
 
     int getNearestHouseDoor() const {
-        struct DoorPos { float x, z; };
-        static const DoorPos doors[3] = {
-            { -28.0f, -10.8f },
-            {   0.0f, -11.8f },
-            {  28.0f, -11.5f }
-        };
+        const glm::vec2 d0 = scaleAroundStreet(-28.0f, -10.8f);
+        const glm::vec2 d1 = scaleAroundStreet(  0.0f, -11.8f);
+        const glm::vec2 d2 = scaleAroundStreet( 28.0f, -11.5f);
+        const glm::vec2 doors[3] = { d0, d1, d2 };
+
         for (int i = 0; i < 3; i++) {
-            if (std::hypot(Position.x - doors[i].x, Position.z - doors[i].z) < 8.5f)
+            if (std::hypot(Position.x - doors[i].x, Position.z - doors[i].y) < 8.5f * HOUSE_SCALE)
                 return i;
         }
         return -1;
@@ -159,7 +216,7 @@ public:
 
         if (WalkMode) {
             float bob = moving ? sin(static_cast<float>(time) * 6.0f) * 0.12f : 0.0f;
-            Position.y = groundY + 6.5f + bob;
+            Position.y = groundY + 4.6f + bob;
         } else {
             if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) Position.y += velocity;
             if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS && Position.y > groundY + 1.5f) Position.y -= velocity;
@@ -523,7 +580,6 @@ private:
                         col * (0.82f + 0.18f * (float)i / st));
     }
 
-    // قنديل بحر واقعي (قبّة ناعمة + حواف مموجة + بقع + 6 لوامس رفيعة متمايلة)
     void buildJellyfish(Verts& v, V3 bellCol, V3 spotCol, V3 tentCol) {
         const int stacks = 9;
         const int slices = 18;
@@ -548,12 +604,10 @@ private:
             }
         }
 
-        // بقع تزيين على القبّة متل قناديل سبونج بوب
         addBlob(v, V3( 0.55f, 0.62f,  0.42f), V3(0.24f, 0.16f, 0.22f), spotCol, 6, 8);
         addBlob(v, V3(-0.62f, 0.50f,  0.28f), V3(0.22f, 0.15f, 0.20f), spotCol, 6, 8);
         addBlob(v, V3( 0.10f, 0.80f, -0.48f), V3(0.25f, 0.16f, 0.24f), spotCol, 6, 8);
 
-        // 6 لوامس رفيعة وطويلة متمايلة تحت القبّة
         for (int k = 0; k < 6; k++) {
             float ang = k * 6.28318f / 6.0f;
             float bx = std::cos(ang) * 0.56f;
@@ -598,7 +652,6 @@ private:
     }
 
 public:
-    // محفوظة فقط للتوافق مع Main.cpp
     bool checkPlayerHit(float& camX, float& camZ) {
         (void)camX;
         (void)camZ;
@@ -606,7 +659,6 @@ public:
     }
 
     void init() {
-        // قناديل البحر الشفافة (زهري، بنفسجي، سماوي)
         const V3 jBell[3] = { V3(0.98f, 0.50f, 0.80f), V3(0.70f, 0.48f, 0.98f), V3(0.38f, 0.86f, 0.98f) };
         const V3 jSpot[3] = { V3(0.82f, 0.18f, 0.56f), V3(0.46f, 0.18f, 0.80f), V3(0.14f, 0.58f, 0.84f) };
         const V3 jTent[3] = { V3(0.98f, 0.70f, 0.90f), V3(0.82f, 0.66f, 1.00f), V3(0.64f, 0.94f, 1.00f) };
@@ -624,7 +676,6 @@ public:
         int modelLoc = glGetUniformLocation(program, "model");
         int alphaLoc = glGetUniformLocation(program, "alpha");
 
-        // قناديل البحر الشفافة الطايرة بالجو
         struct JellyCfg { float cx, baseY, cz, rx, rz, speed, phase, scale; int meshIdx; };
         static const JellyCfg jCfg[6] = {
             { -18.0f, 18.0f, -12.0f, 12.0f,  8.0f, 0.22f, 0.0f, 1.05f, 0 },
@@ -636,7 +687,7 @@ public:
         };
 
         glDepthMask(GL_FALSE);
-        glUniform1f(alphaLoc, 0.58f); // شفافية واقعية لقناديل البحر
+        glUniform1f(alphaLoc, 0.58f);
 
         for (const auto& j : jCfg) {
             float t = clock * j.speed + j.phase;
