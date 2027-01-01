@@ -21,6 +21,9 @@ private:
     float doorAngle[3] = { 0.0f, 0.0f, 0.0f };
     glm::vec3 doorHinge[3];
 
+    glm::vec3 streetCenter = glm::vec3(0.0f, 0.0f, -18.0f);
+    float houseScale = 1.35f;
+
     void addTri(std::vector<float>& verts, glm::vec3 a, glm::vec3 b, glm::vec3 c,
                 float r, float g, float b_col) {
         float v[] = {
@@ -185,7 +188,8 @@ private:
         addCylinder(verts, glm::vec3(x + 6.4f, 14.9f, z), 0.95f, 0.95f, 0.35f, 12, 0.45f, 0.52f, 0.62f);
 
         addFrontCircle(verts, glm::vec3(x, 2.5f, z + 6.32f), 2.55f, 16, 0.58f, 0.68f, 0.78f);
-        addBox(verts, glm::vec3(x, 2.0f, z + 6.36f), glm::vec3(3.9f, 4.0f, 0.35f), 0.04f, 0.05f, 0.08f);
+        // إطار الباب بلون خشبي/بني دافئ بدل الأسود القاتم لتخفيف السواد عند العتبة
+        addBox(verts, glm::vec3(x, 2.0f, z + 6.36f), glm::vec3(3.9f, 4.0f, 0.35f), 0.28f, 0.18f, 0.10f);
         addBox(verts, glm::vec3(x, 0.14f, z + 7.05f), glm::vec3(4.3f, 0.28f, 1.1f), 0.52f, 0.60f, 0.68f);
 
         doorHinge[2] = glm::vec3(x - 1.95f, 0.0f, z + 6.58f);
@@ -224,6 +228,9 @@ public:
         }
     }
 
+    void setHouseScale(float s) { houseScale = s; }
+    float getHouseScale() const { return houseScale; }
+
     void init() {
         std::vector<float> verts;
         std::vector<float> doorVerts[3];
@@ -240,9 +247,14 @@ public:
 
     void draw(unsigned int program, const bool doorOpen[3], float deltaTime) {
         int modelLoc = glGetUniformLocation(program, "model");
+        int alphaLoc = glGetUniformLocation(program, "alpha");
         glm::mat4 identity(1.0f);
 
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
+        glm::mat4 housesModel = glm::translate(identity, streetCenter);
+        housesModel = glm::scale(housesModel, glm::vec3(houseScale));
+        housesModel = glm::translate(housesModel, -streetCenter);
+
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(housesModel));
         glBindVertexArray(VAO);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertexCount));
 
@@ -252,19 +264,29 @@ public:
             if (doorAngle[i] < target) doorAngle[i] = glm::min(doorAngle[i] + speed, target);
             if (doorAngle[i] > target) doorAngle[i] = glm::max(doorAngle[i] - speed, target);
 
+            glm::vec3 scaledHinge = streetCenter + (doorHinge[i] - streetCenter) * houseScale;
+
             glm::mat4 m(1.0f);
-            m = glm::translate(m, doorHinge[i]);
+            m = glm::translate(m, scaledHinge);
             if (i == 0) {
                 m = glm::rotate(m, glm::radians(-doorAngle[i]), glm::vec3(1.0f, 0.0f, 0.0f));
             } else {
                 m = glm::rotate(m, glm::radians(-doorAngle[i]), glm::vec3(0.0f, 1.0f, 0.0f));
             }
+            m = glm::scale(m, glm::vec3(houseScale));
             glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(m));
+
+            // تخفيف شفافية باب الأناناس عند فتحه لتقليل التداخل اللوني مع العتبة
+            if (alphaLoc >= 0) {
+                float dAlpha = (i == 2 && doorOpen[2] && doorAngle[2] > 45.0f) ? 0.55f : 1.0f;
+                glUniform1f(alphaLoc, dAlpha);
+            }
 
             glBindVertexArray(doorVAO[i]);
             glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(doorVertexCount[i]));
         }
 
+        if (alphaLoc >= 0) glUniform1f(alphaLoc, 1.0f);
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
         glBindVertexArray(0);
     }

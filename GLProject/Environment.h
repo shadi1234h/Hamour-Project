@@ -15,6 +15,10 @@
 
 class UnderwaterCamera {
 public:
+    static constexpr float HOUSE_SCALE = 1.35f;
+    static constexpr float STREET_CENTER_X = 0.0f;
+    static constexpr float STREET_CENTER_Z = -18.0f;
+
     glm::vec3 Position;
     glm::vec3 Front;
     glm::vec3 Up;
@@ -35,6 +39,19 @@ public:
         updateVectors();
     }
 
+    static glm::vec2 scaleAroundStreet(float x, float z, float scale = HOUSE_SCALE) {
+        return glm::vec2(
+            STREET_CENTER_X + (x - STREET_CENTER_X) * scale,
+            STREET_CENTER_Z + (z - STREET_CENTER_Z) * scale
+        );
+    }
+
+    static glm::vec3 getScaledHouseCenter(int index, float scale = HOUSE_SCALE) {
+        static const float baseX[3] = { -28.0f, 0.0f, 28.0f };
+        glm::vec2 xz = scaleAroundStreet(baseX[index], -18.0f, scale);
+        return glm::vec3(xz.x, 0.0f, xz.y);
+    }
+
     glm::mat4 getViewMatrix() const {
         return glm::lookAt(Position, Position + Front, Up);
     }
@@ -42,10 +59,14 @@ public:
     bool blocksMovement(float oldX, float oldZ, float newX, float newZ, const char** blockedName = nullptr) const {
         struct Round { const char* name; float x, z, r, doorHalf; };
 
-        static const Round houses[3] = {
-            { "بيت بسيط",     -28.0f, -18.0f, 6.8f, 3.2f },
-            { "بيت شفيق",       0.0f, -18.0f, 6.0f, 2.8f },
-            { "بيت سبونج بوب", 28.0f, -18.0f, 6.4f, 3.0f }
+        const glm::vec2 c0 = scaleAroundStreet(-28.0f, -18.0f);
+        const glm::vec2 c1 = scaleAroundStreet(  0.0f, -18.0f);
+        const glm::vec2 c2 = scaleAroundStreet( 28.0f, -18.0f);
+
+        const Round houses[3] = {
+            { "بيت بسيط",     c0.x, c0.y, 6.8f * HOUSE_SCALE, 3.2f * HOUSE_SCALE },
+            { "بيت شفيق",       c1.x, c1.y, 6.0f * HOUSE_SCALE, 2.8f * HOUSE_SCALE },
+            { "بيت سبونج بوب", c2.x, c2.y, 6.4f * HOUSE_SCALE, 3.0f * HOUSE_SCALE }
         };
         for (int i = 0; i < 3; i++) {
             const auto& b = houses[i];
@@ -84,14 +105,13 @@ public:
     }
 
     int getNearestHouseDoor() const {
-        struct DoorPos { float x, z; };
-        static const DoorPos doors[3] = {
-            { -28.0f, -10.8f },
-            {   0.0f, -11.8f },
-            {  28.0f, -11.5f }
-        };
+        const glm::vec2 d0 = scaleAroundStreet(-28.0f, -10.8f);
+        const glm::vec2 d1 = scaleAroundStreet(  0.0f, -11.8f);
+        const glm::vec2 d2 = scaleAroundStreet( 28.0f, -11.5f);
+        const glm::vec2 doors[3] = { d0, d1, d2 };
+
         for (int i = 0; i < 3; i++) {
-            if (std::hypot(Position.x - doors[i].x, Position.z - doors[i].z) < 8.5f)
+            if (std::hypot(Position.x - doors[i].x, Position.z - doors[i].y) < 8.5f * HOUSE_SCALE)
                 return i;
         }
         return -1;
@@ -159,7 +179,7 @@ public:
 
         if (WalkMode) {
             float bob = moving ? sin(static_cast<float>(time) * 6.0f) * 0.12f : 0.0f;
-            Position.y = groundY + 6.5f + bob;
+            Position.y = groundY + 4.6f + bob;
         } else {
             if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) Position.y += velocity;
             if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS && Position.y > groundY + 1.5f) Position.y -= velocity;
