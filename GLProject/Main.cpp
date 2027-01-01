@@ -13,13 +13,10 @@
 #include "Environment.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
-<<<<<<< HEAD
 #include "KrustyKrab.h"
-=======
 #include "interior/PineappleInterior.h"
 #include "interior/SquidwardInterior.h"
 #include "AudioSystem.h"
->>>>>>> origin/main
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -39,6 +36,8 @@ void main() {
     gl_Position = vec4(aPos, 0.9999, 1.0);
 }
 )";
+bool krustyDoorOpen = false;
+
 
 const char *bgFSrc = R"(
 #version 330 core
@@ -356,8 +355,8 @@ int main()
     ArcadeZone arcade(glm::vec2(88.0f, -30.0f));
     arcade.init(env.getHeight(88.0f, -30.0f));
 
-      KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
-krustyKrab.init(env.getHeight(0.0f, 44.0f));
+    KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
+    krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
@@ -429,6 +428,13 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
                                       : "assets/audio/door_close.mp3",
                                   0.85f);
             }
+            else if (krustyKrab.isNearDoor(camera.Position))
+{
+    krustyDoorOpen = !krustyDoorOpen;
+    std::cout << (krustyDoorOpen ? "تم فتح باب سلطع برغر!" : "تم إغلاق باب سلطع برغر!") << std::endl;
+    audio.playOneShot(krustyDoorOpen ? "assets/audio/door_open.mp3" : "assets/audio/door_close.mp3", 0.85f);
+}
+
         }
         oPressed = oNow;
 
@@ -451,6 +457,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
         if (camera.WalkMode)
         {
             traffic.checkPlayerHit(camera.Position.x, camera.Position.z);
+            camera.Position = krustyKrab.resolveCollision(camera.Position, 2.0f, krustyDoorOpen);
         }
 
         // تصادم اللاعب مع منصة الصاروخ والدولاب المائي (الملاهي)
@@ -491,26 +498,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
         pineappleInterior.update(deltaTime, camera.HouseDoorOpen[2]);
 
-<<<<<<< HEAD
-        env.draw();
-        houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
-        traffic.draw(envProgram, deltaTime);
-        arcade.draw(envProgram, model);
-        krustyKrab.draw(envProgram);
-
-
-        // 2. أشعة الشمس المائلة تحت الماء (God Rays)
-        glDepthMask(GL_FALSE);
-        glUseProgram(rayProgram);
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
-        glBindVertexArray(rayVAO);
-
-        for (const auto &r : rays)
-=======
         if (insidePineapple)
->>>>>>> origin/main
         {
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
@@ -550,7 +538,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
             glDrawArrays(GL_TRIANGLES, 0, 6);
             glEnable(GL_DEPTH_TEST);
 
-            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي
+            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي ومطعم سلطع برغر
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
@@ -565,7 +553,6 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
             env.draw();
             houses.draw(envProgram, camera.HouseDoorOpen, deltaTime, false);
 
-            // رسم داخل بيت سبونج بوب من الخارج فقط إذا كان الباب مفتوحاً
             if (camera.HouseDoorOpen[2])
             {
                 pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
@@ -573,6 +560,8 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
             traffic.draw(envProgram, deltaTime);
             arcade.draw(envProgram, model);
+            krustyKrab.draw(envProgram, krustyDoorOpen, deltaTime);
+
 
             // 2. أشعة الشمس المائلة تحت الماء (God Rays)
             glDepthMask(GL_FALSE);
