@@ -13,6 +13,7 @@
 #include "Environment.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
+#include "KrustyKrab.h"
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -320,6 +321,9 @@ int main()
     ArcadeZone arcade(glm::vec2(88.0f, -30.0f));
     arcade.init(env.getHeight(88.0f, -30.0f));
 
+      KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
+krustyKrab.init(env.getHeight(0.0f, 44.0f));
+
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
     glGenBuffers(1, &rayVBO);
@@ -442,6 +446,8 @@ int main()
         houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
         traffic.draw(envProgram, deltaTime);
         arcade.draw(envProgram, model);
+        krustyKrab.draw(envProgram);
+
 
         // 2. أشعة الشمس المائلة تحت الماء (God Rays)
         glDepthMask(GL_FALSE);
