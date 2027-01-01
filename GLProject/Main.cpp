@@ -377,7 +377,6 @@ int main()
         static bool oPressed = false;
         bool oNow = glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS;
         if (oNow && !oPressed)
-
         {
             int nearHouse = camera.getNearestHouseDoor();
             if (nearHouse != -1)
@@ -389,7 +388,6 @@ int main()
         oPressed = oNow;
 
         // زر L لإعادة إطلاق الصاروخ بمسار Sine Wave من القاعدة (الطالب 4)
-        // نستخدم lPressed لمنع تكرار الإطلاق عشرات المرات طالما الزر مضغوط
         static bool lPressed = false;
         bool lNow = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
         if (lNow && !lPressed)
@@ -397,6 +395,7 @@ int main()
             arcade.triggerLaunch();
         }
         lPressed = lNow;
+
         // زر Shift لمضاعفة سرعة الحركة بشكل أكبر
         camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 95.0f : 45.0f;
 
@@ -408,6 +407,10 @@ int main()
         {
             traffic.checkPlayerHit(camera.Position.x, camera.Position.z);
         }
+
+        // تصادم اللاعب مع منصة الصاروخ والدولاب المائي (الملاهي)
+        camera.Position = arcade.resolveCollision(camera.Position, 2.0f);
+
         arcade.update(deltaTime);
 
         glClearColor(0.043f, 0.169f, 0.275f, 1.0f);

@@ -18,6 +18,10 @@ public:
     void draw(GLuint envProgram, const glm::mat4 &baseModel = glm::mat4(1.0f));
     void triggerLaunch();
 
+    // دوال التصادم لمنصة الصاروخ والدولاب المائي (الملاهي)
+    bool checkCollision(const glm::vec3 &pos, float playerRadius = 1.5f) const;
+    glm::vec3 resolveCollision(const glm::vec3 &pos, float playerRadius = 1.5f) const;
+
 private:
     struct Mesh
     {
