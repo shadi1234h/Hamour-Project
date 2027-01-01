@@ -451,6 +451,7 @@ int main()
 
         arcade.update(deltaTime);
 
+        // يعتمد على مكان الكاميرا فقط حتى لا تختفي التفاصيل عند إغلاق الباب من الداخل
         bool insidePineapple = pineappleInterior.isInside(camera.Position);
         bool insideSquidward = !insidePineapple && squidInterior.isInside(camera.Position);
         bool insideAnyHouse = insidePineapple || insideSquidward;
@@ -537,7 +538,13 @@ int main()
 
             env.draw();
             houses.draw(envProgram, camera.HouseDoorOpen, deltaTime, false);
-            pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
+
+            // رسم داخل بيت سبونج بوب من الخارج فقط إذا كان الباب مفتوحاً
+            if (camera.HouseDoorOpen[2])
+            {
+                pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
+            }
+
             traffic.draw(envProgram, deltaTime);
             arcade.draw(envProgram, model);
 

@@ -158,7 +158,6 @@ private:
         addBox(verts, glm::vec3(x - 1.8f, 2.6f, z + 6.0f), glm::vec3(0.45f, 5.4f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
         addBox(verts, glm::vec3(x + 1.8f, 2.6f, z + 6.0f), glm::vec3(0.45f, 5.4f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
         addBox(verts, glm::vec3(x, 5.3f, z + 6.0f), glm::vec3(4.05f, 0.45f, 0.9f), mr * 0.82f, mg * 0.82f, mb * 0.82f);
-        // خلفية باب خشبية دافئة بدل الأسود القاتم
         addBox(verts, glm::vec3(x, 2.55f, z + 5.95f), glm::vec3(3.15f, 5.1f, 0.45f), 0.26f, 0.19f, 0.14f);
         addBox(verts, glm::vec3(x, 0.14f, z + 6.75f), glm::vec3(3.8f, 0.28f, 1.1f), 0.36f, 0.42f, 0.46f);
 
@@ -290,9 +289,9 @@ public:
             m = glm::scale(m, glm::vec3(houseScale));
             glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(m));
 
+            // الباب يظل مصمتاً تماماً دائماً بدون شفافية
             if (alphaLoc >= 0) {
-                float dAlpha = (i == 2 && doorOpen[2] && doorAngle[2] > 45.0f) ? 0.55f : 1.0f;
-                glUniform1f(alphaLoc, dAlpha);
+                glUniform1f(alphaLoc, 1.0f);
             }
 
             glBindVertexArray(doorVAO[i]);
