@@ -13,13 +13,10 @@
 #include "Environment.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
-<<<<<<< HEAD
 #include "KrustyKrab.h"
-=======
 #include "interior/PineappleInterior.h"
 #include "interior/SquidwardInterior.h"
 #include "AudioSystem.h"
->>>>>>> origin/main
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -285,7 +282,7 @@ int main()
     glfwMakeContextCurrent(window);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
     {
@@ -356,8 +353,8 @@ int main()
     ArcadeZone arcade(glm::vec2(88.0f, -30.0f));
     arcade.init(env.getHeight(88.0f, -30.0f));
 
-      KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
-krustyKrab.init(env.getHeight(0.0f, 44.0f));
+    KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
+    krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
@@ -386,6 +383,19 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
     while (!glfwWindowShouldClose(window))
     {
+
+        static bool mPressed = false;
+        static bool cursorLocked = true;
+        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS && !mPressed)
+        {
+            cursorLocked = !cursorLocked;
+            glfwSetInputMode(window, GLFW_CURSOR, cursorLocked ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+            mPressed = true;
+        }
+        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_RELEASE)
+            mPressed = false;
+
+
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
@@ -442,7 +452,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
         lPressed = lNow;
 
         // زر Shift لمضاعفة سرعة الحركة بشكل أكبر
-        camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 95.0f : 45.0f;
+        camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 42.0f : 22.0f;
 
         float groundY = env.getHeight(camera.Position.x, camera.Position.z);
         camera.processKeyboard(window, deltaTime, groundY, currentFrame);
@@ -455,6 +465,8 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
         // تصادم اللاعب مع منصة الصاروخ والدولاب المائي (الملاهي)
         camera.Position = arcade.resolveCollision(camera.Position, 2.0f);
+
+        camera.Position = krustyKrab.resolveCollision(camera.Position, 1.4f);
 
         arcade.update(deltaTime);
 
@@ -487,30 +499,11 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
         glm::mat4 model(1.0f);
         glm::mat4 view = camera.getViewMatrix();
-        glm::mat4 perspective = glm::perspective(glm::radians(75.0f), (float)winW / (float)winH, 0.25f, 500.0f);
+        glm::mat4 perspective = glm::perspective(glm::radians(80.0f), (float)winW / (float)winH, 0.25f, 500.0f);
 
         pineappleInterior.update(deltaTime, camera.HouseDoorOpen[2]);
 
-<<<<<<< HEAD
-        env.draw();
-        houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
-        traffic.draw(envProgram, deltaTime);
-        arcade.draw(envProgram, model);
-        krustyKrab.draw(envProgram);
-
-
-        // 2. أشعة الشمس المائلة تحت الماء (God Rays)
-        glDepthMask(GL_FALSE);
-        glUseProgram(rayProgram);
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
-        glBindVertexArray(rayVAO);
-
-        for (const auto &r : rays)
-=======
         if (insidePineapple)
->>>>>>> origin/main
         {
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
@@ -550,7 +543,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
             glDrawArrays(GL_TRIANGLES, 0, 6);
             glEnable(GL_DEPTH_TEST);
 
-            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي
+            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي ومطعم مقرمش سلطع
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
@@ -573,6 +566,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
             traffic.draw(envProgram, deltaTime);
             arcade.draw(envProgram, model);
+            krustyKrab.draw(envProgram);
 
             // 2. أشعة الشمس المائلة تحت الماء (God Rays)
             glDepthMask(GL_FALSE);

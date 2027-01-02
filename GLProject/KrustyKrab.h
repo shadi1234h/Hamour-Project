@@ -19,7 +19,12 @@ private:
     glm::vec3 centerPos;
     float baseY = 0.0f;
 
-    // قصة 0: دوال أساسية لبناء المثلثات والرباعيات والصناديق والأقواس
+    // أبعاد الجدران وفتحة الباب (مشتركة بين الرسم والتصادم)
+    static constexpr float HALF_W = 15.0f;
+    static constexpr float HALF_D = 11.2f;
+    static constexpr float WALL_T = 0.9f;
+    static constexpr float DOOR_W = 5.6f;
+
     void addTri(std::vector<float>& v, glm::vec3 a, glm::vec3 b, glm::vec3 c,
                 float r, float g, float bCol) {
         float data[] = {
@@ -56,72 +61,78 @@ private:
         addQuad(v, p001, p101, p100, p000, r * 0.74f, g * 0.74f, bCol * 0.74f);
     }
 
-    // قصة 1: الأرضية الخشبية الكبيرة وامتدادها الداخلي والخارجي
+    // دفع اللاعب خارج مستطيل AABB في المستوى الأفقي (X, Z)
+    static glm::vec3 pushOutAABB(glm::vec3 pos, float minX, float maxX, float minZ, float maxZ, float radius) {
+        float exMinX = minX - radius;
+        float exMaxX = maxX + radius;
+        float exMinZ = minZ - radius;
+        float exMaxZ = maxZ + radius;
+
+        if (pos.x > exMinX && pos.x < exMaxX && pos.z > exMinZ && pos.z < exMaxZ) {
+            float dLeft  = pos.x - exMinX;
+            float dRight = exMaxX - pos.x;
+            float dFront = pos.z - exMinZ;
+            float dBack  = exMaxZ - pos.z;
+
+            float minPen = std::min(std::min(dLeft, dRight), std::min(dFront, dBack));
+            if (minPen == dLeft)       pos.x = exMinX;
+            else if (minPen == dRight) pos.x = exMaxX;
+            else if (minPen == dFront) pos.z = exMinZ;
+            else                       pos.z = exMaxZ;
+        }
+        return pos;
+    }
+
     void buildWoodFloorAndExtension(std::vector<float>& v) {
         float x = centerPos.x, z = centerPos.z, y = baseY;
-
-        // منصة خشبية ضخمة أسفل كامل المبنى
         addWoodBox(v, glm::vec3(x, y + 0.4f, z), glm::vec3(36.0f, 0.8f, 28.0f), 0.42f, 0.27f, 0.15f);
-
-        // امتداد أرضية خشبية داخلية متصلة (ألواح عريضة)
         addWoodBox(v, glm::vec3(x, y + 0.86f, z), glm::vec3(32.0f, 0.16f, 24.0f), 0.54f, 0.36f, 0.21f);
-
-        // امتداد ممر/رصيف خشبي أمامي نحو الخارج (-Z)
         addWoodBox(v, glm::vec3(x, y + 0.35f, z - 17.5f), glm::vec3(11.0f, 0.7f, 8.0f), 0.38f, 0.25f, 0.14f);
     }
 
-    // قصة 2: الجدران الخشبية المفرّغة (فتحة باب أمامية + فتحات نوافذ جانبية)
     void buildHollowWoodWalls(std::vector<float>& v) {
         float x = centerPos.x, z = centerPos.z, y = baseY + 0.94f;
         float wallH = 9.5f;
-        float wallT = 0.9f;
-        float halfW = 15.0f;
-        float halfD = 11.2f;
         float midY = y + wallH * 0.5f;
 
-        // الجدار الخلفي (+Z) خشبي كامل
-        addWoodBox(v, glm::vec3(x, midY, z + halfD), glm::vec3(halfW * 2.0f, wallH, wallT), 0.48f, 0.31f, 0.18f);
+        // الجدار الخلفي (+Z)
+        addWoodBox(v, glm::vec3(x, midY, z + HALF_D), glm::vec3(HALF_W * 2.0f, wallH, WALL_T), 0.48f, 0.31f, 0.18f);
 
-        // الواجهة الأمامية (-Z): مفرّغة في الوسط لفتحة باب بعرض 5.6 وارتفاع 6.2
-        float doorW = 5.6f;
+        // الواجهة الأمامية (-Z) مفرّغة في الوسط
         float doorH = 6.2f;
-        float sideW = (halfW * 2.0f - doorW) * 0.5f;
+        float sideW = (HALF_W * 2.0f - DOOR_W) * 0.5f;
 
-        addWoodBox(v, glm::vec3(x - doorW * 0.5f - sideW * 0.5f, midY, z - halfD),
-                   glm::vec3(sideW, wallH, wallT), 0.50f, 0.33f, 0.19f);
-        addWoodBox(v, glm::vec3(x + doorW * 0.5f + sideW * 0.5f, midY, z - halfD),
-                   glm::vec3(sideW, wallH, wallT), 0.50f, 0.33f, 0.19f);
-        // عتبة خشبية فوق فتحة الباب
-        addWoodBox(v, glm::vec3(x, y + doorH + (wallH - doorH) * 0.5f, z - halfD),
-                   glm::vec3(doorW, wallH - doorH, wallT), 0.46f, 0.30f, 0.17f);
+        addWoodBox(v, glm::vec3(x - DOOR_W * 0.5f - sideW * 0.5f, midY, z - HALF_D),
+                   glm::vec3(sideW, wallH, WALL_T), 0.50f, 0.33f, 0.19f);
+        addWoodBox(v, glm::vec3(x + DOOR_W * 0.5f + sideW * 0.5f, midY, z - HALF_D),
+                   glm::vec3(sideW, wallH, WALL_T), 0.50f, 0.33f, 0.19f);
+        addWoodBox(v, glm::vec3(x, y + doorH + (wallH - doorH) * 0.5f, z - HALF_D),
+                   glm::vec3(DOOR_W, wallH - doorH, WALL_T), 0.46f, 0.30f, 0.17f);
 
-        // الجداران الجانبيان (-X و +X): مقسّمان لترك نافذتين مفرّغتين في كل جانب
+        // الجداران الجانبيان (-X و +X)
         float sillH = 2.6f;
         float winH = 4.2f;
         float headH = wallH - sillH - winH;
 
-        // شريط سفلي وعلوي مستمر على الجانبين
-        addWoodBox(v, glm::vec3(x - halfW, y + sillH * 0.5f, z),
-                   glm::vec3(wallT, sillH, halfD * 2.0f), 0.47f, 0.30f, 0.17f);
-        addWoodBox(v, glm::vec3(x + halfW, y + sillH * 0.5f, z),
-                   glm::vec3(wallT, sillH, halfD * 2.0f), 0.47f, 0.30f, 0.17f);
+        addWoodBox(v, glm::vec3(x - HALF_W, y + sillH * 0.5f, z),
+                   glm::vec3(WALL_T, sillH, HALF_D * 2.0f), 0.47f, 0.30f, 0.17f);
+        addWoodBox(v, glm::vec3(x + HALF_W, y + sillH * 0.5f, z),
+                   glm::vec3(WALL_T, sillH, HALF_D * 2.0f), 0.47f, 0.30f, 0.17f);
 
-        addWoodBox(v, glm::vec3(x - halfW, y + sillH + winH + headH * 0.5f, z),
-                   glm::vec3(wallT, headH, halfD * 2.0f), 0.47f, 0.30f, 0.17f);
-        addWoodBox(v, glm::vec3(x + halfW, y + sillH + winH + headH * 0.5f, z),
-                   glm::vec3(wallT, headH, halfD * 2.0f), 0.47f, 0.30f, 0.17f);
+        addWoodBox(v, glm::vec3(x - HALF_W, y + sillH + winH + headH * 0.5f, z),
+                   glm::vec3(WALL_T, headH, HALF_D * 2.0f), 0.47f, 0.30f, 0.17f);
+        addWoodBox(v, glm::vec3(x + HALF_W, y + sillH + winH + headH * 0.5f, z),
+                   glm::vec3(WALL_T, headH, HALF_D * 2.0f), 0.47f, 0.30f, 0.17f);
 
-        // فواصل خشبية بين فتحات النوافذ (3 أعمدة فاصلة على كل جانب)
         float zPosts[3] = { z - 7.8f, z, z + 7.8f };
         for (float pz : zPosts) {
-            addWoodBox(v, glm::vec3(x - halfW, y + sillH + winH * 0.5f, pz),
-                       glm::vec3(wallT + 0.15f, winH, 2.2f), 0.43f, 0.28f, 0.16f);
-            addWoodBox(v, glm::vec3(x + halfW, y + sillH + winH * 0.5f, pz),
-                       glm::vec3(wallT + 0.15f, winH, 2.2f), 0.43f, 0.28f, 0.16f);
+            addWoodBox(v, glm::vec3(x - HALF_W, y + sillH + winH * 0.5f, pz),
+                       glm::vec3(WALL_T + 0.15f, winH, 2.2f), 0.43f, 0.28f, 0.16f);
+            addWoodBox(v, glm::vec3(x + HALF_W, y + sillH + winH * 0.5f, pz),
+                       glm::vec3(WALL_T + 0.15f, winH, 2.2f), 0.43f, 0.28f, 0.16f);
         }
     }
 
-    // قصة 3: أعمدة خشبية ضخمة على الأطراف لتعزيز الكتلة
     void buildCornerAndSidePillars(std::vector<float>& v) {
         float x = centerPos.x, z = centerPos.z, y = baseY + 0.94f;
         float h = 10.2f;
@@ -136,14 +147,10 @@ private:
         }
     }
 
-    // قصة 4: سقف مصيدة السرطان الخشبي المنحني (أقواس متتابعة على طول المبنى)
     void buildCurvedTrapRoof(std::vector<float>& v) {
         float x = centerPos.x, z = centerPos.z, y = baseY + 10.44f;
-
-        // حافة سقف خشبية عريضة
         addWoodBox(v, glm::vec3(x, y + 0.45f, z), glm::vec3(34.2f, 0.9f, 25.0f), 0.35f, 0.22f, 0.13f);
 
-        // أقواس خشبية منحنية عبر عرض المبنى (تشكّل الانحناءة العلوية)
         const int arcSegs = 12;
         float spanX = 15.5f;
         float archH = 6.2f;
@@ -166,7 +173,6 @@ private:
                 glm::mat4 rot = glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0.0f, 0.0f, 1.0f));
                 glm::vec3 halfS(segLen * 0.5f, 0.45f, 0.85f);
 
-                // بناء لوح مائل بسيط عبر تحويل 8 زوايا محلية
                 glm::vec3 localPts[8] = {
                     {-halfS.x, -halfS.y,  halfS.z}, { halfS.x, -halfS.y,  halfS.z},
                     { halfS.x,  halfS.y,  halfS.z}, {-halfS.x,  halfS.y,  halfS.z},
@@ -184,7 +190,6 @@ private:
             }
         }
 
-        // عارضة قمة خشبية تصل الأقواس من الأمام للخلف
         addWoodBox(v, glm::vec3(x, y + 0.9f + archH + 0.25f, z),
                    glm::vec3(2.2f, 0.7f, 23.5f), 0.33f, 0.21f, 0.12f);
     }
@@ -214,6 +219,32 @@ public:
         glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
         glEnableVertexAttribArray(1);
         glBindVertexArray(0);
+    }
+
+    // دالة التصادم مع جدران المطعم مع ترك فتحة الباب الأمامية مفتوحة للدخول والخروج
+    glm::vec3 resolveCollision(glm::vec3 pos, float playerRadius = 1.4f) const {
+        // لو الكاميرا فوق السقف أو تحت الأرضية، لا نطبّق تصادم الجدران
+        if (pos.y > baseY + 11.0f || pos.y < baseY - 1.0f) return pos;
+
+        float x = centerPos.x;
+        float z = centerPos.z;
+        float ht = WALL_T * 0.5f;
+
+        // 1. الجدار الخلفي (+Z)
+        pos = pushOutAABB(pos, x - HALF_W - ht, x + HALF_W + ht, z + HALF_D - ht, z + HALF_D + ht, playerRadius);
+
+        // 2. الجدار الأيسر (-X)
+        pos = pushOutAABB(pos, x - HALF_W - ht, x - HALF_W + ht, z - HALF_D - ht, z + HALF_D + ht, playerRadius);
+
+        // 3. الجدار الأيمن (+X)
+        pos = pushOutAABB(pos, x + HALF_W - ht, x + HALF_W + ht, z - HALF_D - ht, z + HALF_D + ht, playerRadius);
+
+        // 4. الواجهة الأمامية (-Z) — جزئين على يمين ويسار الباب حتى تضل الفتحة مفتوحة
+        float doorHalf = DOOR_W * 0.5f;
+        pos = pushOutAABB(pos, x - HALF_W - ht, x - doorHalf, z - HALF_D - ht, z - HALF_D + ht, playerRadius);
+        pos = pushOutAABB(pos, x + doorHalf, x + HALF_W + ht, z - HALF_D - ht, z - HALF_D + ht, playerRadius);
+
+        return pos;
     }
 
     void draw(unsigned int program) const {
