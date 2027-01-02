@@ -4,17 +4,18 @@
 #include <glm/gtc/matrix_transform.hpp> // دوال التحويل (translate, rotate)
 #include <glm/gtc/type_ptr.hpp> // تحويل المصفوفات إلى float*
 #include <vector> // مصفوفات الرؤوس
-#include <cmath> // الدوال الرياضية (cos, sin, hypot, fabs)
+#include <cmath> // الدوال الرياضية (cos, sin, hypot, fabs, sqrt)
 #include <algorithm> // std::clamp و std::min/max
 #include <iterator> // std::begin و std::end
 
 // ============================================================================
-// كلاس KrustyPlazaZone (النسخة المبسّطة والواسعة)
-// - ساحة ضخمة قريبة من المبدأ (0, 0, 12) وبمساحة أكبر بكثير من النسخة السابقة.
-// - منطقة طريق أسود مستطيلة ضخمة ومبسّطة جداً (بدلاً من التعقيد الدائري).
-// - طريقان أسودان متماثلان من اليمين واليسار يتجهان مباشرة نحو باب المطعم.
-// - حاويتا نفايات كبيرتان أمام المطعم وبداخل كل حاوية أكياس سوداء مستقلة
-//   يمكن تحريكها/تصادمها في المستقبل دون كسر الكود الحالي.
+// كلاس KrustyPlazaZone (النسخة المبسّطة والواسعة + تصادمات)
+// - ساحة ضخمة قريبة من المبدأ (0, 0, 12) ومساحتها واسعة.
+// - منطقة طريق أسود مستطيلة ضخمة ومبسّطة.
+// - طريقان متماثلان من اليمين واليسار يتجهان مباشرة نحو باب المطعم.
+// - 4 طاولات خشبية خارجية مع كراسيها على يمين المطعم (+X).
+// - حاويتا نفايات كبيرتان أمام المطعم وبداخل كل حاوية أكياس سوداء مستقلة.
+// - تصادم كامل مع الطاولات الخارجية والكراسي وحاويتي النفايات.
 // ============================================================================
 
 class KrustyPlazaZone {
@@ -49,6 +50,48 @@ private:
     float baseY = 0.0f;         // ارتفاع الأرضية المرجعي
 
     BinState bins[2];           // حاويتا نفايات كبيرتان أمام المطعم
+
+    // دفع اللاعب خارج صندوق (AABB) في المستوى الأفقي (X, Z)
+    static glm::vec3 pushOutBox(glm::vec3 pos, float minX, float maxX, float minZ, float maxZ, float radius) {
+        float exMinX = minX - radius;
+        float exMaxX = maxX + radius;
+        float exMinZ = minZ - radius;
+        float exMaxZ = maxZ + radius;
+
+        if (pos.x > exMinX && pos.x < exMaxX && pos.z > exMinZ && pos.z < exMaxZ) {
+            float dLeft  = pos.x - exMinX;
+            float dRight = exMaxX - pos.x;
+            float dFront = pos.z - exMinZ;
+            float dBack  = exMaxZ - pos.z;
+
+            float minPen = std::min(std::min(dLeft, dRight), std::min(dFront, dBack));
+            if (minPen == dLeft)       pos.x = exMinX;
+            else if (minPen == dRight) pos.x = exMaxX;
+            else if (minPen == dFront) pos.z = exMinZ;
+            else                       pos.z = exMaxZ;
+        }
+        return pos;
+    }
+
+    // دفع اللاعب خارج دائرة (مناسبة للطاولات الدائرية والكراسي)
+    static glm::vec3 pushOutCircle(glm::vec3 pos, float cx, float cz, float objRadius, float playerRadius) {
+        float dx = pos.x - cx;
+        float dz = pos.z - cz;
+        float distSq = dx * dx + dz * dz;
+        float minDist = objRadius + playerRadius;
+
+        if (distSq < minDist * minDist) {
+            float dist = std::sqrt(distSq);
+            if (dist < 0.0001f) {
+                pos.x = cx + minDist;
+            } else {
+                float push = minDist / dist;
+                pos.x = cx + dx * push;
+                pos.z = cz + dz * push;
+            }
+        }
+        return pos;
+    }
 
     // إضافة مثلث (3 رؤوس × 6 floats: pos + color)
     void addTri(std::vector<float>& v, glm::vec3 a, glm::vec3 b, glm::vec3 c,
@@ -89,7 +132,7 @@ private:
         addQuad(v, p001, p101, p100, p000, r * 0.78f, g * 0.78f, bCol * 0.78f);
     }
 
-    // إضافة أسطوانة بسيطة (لأكياس النفايات السوداء)
+    // إضافة أسطوانة بسيطة (لأكياس النفايات السوداء والطاولات)
     void addCylinder(std::vector<float>& v, glm::vec3 base, float rBot, float rTop,
                      float h, int segs, float r, float g, float bCol) {
         for (int i = 0; i < segs; i++) {
@@ -104,15 +147,12 @@ private:
         }
     }
 
-    // بناء الساحة الضخمة القريبة من المبدأ + منطقة الطريق الأسود المستطيلة + الطريقين المتماثلين
-      // بناء الساحة الضخمة بلون رمادي موحّد لتجنب التباين اللوني والتداخل مع البيئة
+    // بناء الساحة الضخمة بلون رمادي موحّد لتجنب التباين اللوني والتداخل مع البيئة
     void buildPlazaAndRoads(std::vector<float>& v) {
         float doorZ = restaurantCenter.z - 11.2f; // واجهة باب المطعم الأمامية
         float roadY = baseY + 0.06f;            // ارتفاع طفيف فوق الأرضية لتقليل التداخل
 
-        // لون رمادي موحّد للأرضية والامتدادات (بدل البني/الرملي)
         float gR = 0.47f, gG = 0.49f, gB = 0.51f;
-        // لون رمادي أغمق قليلاً للطرق (أو اجعله مثل gR,gG,gB لو أردته رمادياً بالكامل)
         float rR = 0.24f, rG = 0.26f, rB = 0.28f;
 
         // 1. أرضية الساحة الضخمة القريبة من المبدأ
@@ -127,7 +167,7 @@ private:
         addBox(v, glm::vec3(restaurantCenter.x - 34.0f, roadY, doorZ - 5.0f),
                glm::vec3(68.0f, 0.10f, 11.0f), rR, rG, rB);
 
-        // 4. الامتداد الخلفي-اليساري (موحّد اللون لتفادي أي بقعة لونية مختلفة)
+        // 4. الامتداد الخلفي-اليساري
         addBox(v, glm::vec3(restaurantCenter.x - 39.0f, baseY - 0.08f, restaurantCenter.z + 11.5f),
                glm::vec3(58.0f, 0.24f, 65.0f), gR, gG, gB);
 
@@ -147,54 +187,50 @@ private:
                glm::vec3(16.0f, 0.10f, bridgeLen), rR, rG, rB);
     }
 
-
     // بناء حاوية نفايات كبيرة ومفتوحة من الأعلى (بإحداثيات محلية تبدأ من y = 0)
     void buildLargeBinMesh(std::vector<float>& v) {
         float w = 5.2f, h = 3.4f, d = 3.2f, wallT = 0.28f;
 
-        addBox(v, glm::vec3(0.0f, 0.15f, 0.0f), glm::vec3(w, 0.30f, d), 0.20f, 0.38f, 0.24f); // قاعدة الحاوية
-        addBox(v, glm::vec3(0.0f, h * 0.5f, -d * 0.5f + wallT * 0.5f), glm::vec3(w, h, wallT), 0.24f, 0.46f, 0.28f); // جدار خلفي
-        addBox(v, glm::vec3(0.0f, h * 0.5f,  d * 0.5f - wallT * 0.5f), glm::vec3(w, h, wallT), 0.24f, 0.46f, 0.28f); // جدار أمامي
-        addBox(v, glm::vec3(-w * 0.5f + wallT * 0.5f, h * 0.5f, 0.0f), glm::vec3(wallT, h, d), 0.22f, 0.42f, 0.26f); // جانب أيسر
-        addBox(v, glm::vec3( w * 0.5f - wallT * 0.5f, h * 0.5f, 0.0f), glm::vec3(wallT, h, d), 0.22f, 0.42f, 0.26f); // جانب أيمن
+        addBox(v, glm::vec3(0.0f, 0.15f, 0.0f), glm::vec3(w, 0.30f, d), 0.20f, 0.38f, 0.24f);
+        addBox(v, glm::vec3(0.0f, h * 0.5f, -d * 0.5f + wallT * 0.5f), glm::vec3(w, h, wallT), 0.24f, 0.46f, 0.28f);
+        addBox(v, glm::vec3(0.0f, h * 0.5f,  d * 0.5f - wallT * 0.5f), glm::vec3(w, h, wallT), 0.24f, 0.46f, 0.28f);
+        addBox(v, glm::vec3(-w * 0.5f + wallT * 0.5f, h * 0.5f, 0.0f), glm::vec3(wallT, h, d), 0.22f, 0.42f, 0.26f);
+        addBox(v, glm::vec3( w * 0.5f - wallT * 0.5f, h * 0.5f, 0.0f), glm::vec3(wallT, h, d), 0.22f, 0.42f, 0.26f);
     }
 
     // بناء كيس نفايات أسود كبير (بإحداثيات محلية تبدأ من y = 0)
     void buildTrashBagMesh(std::vector<float>& v) {
-        addCylinder(v, glm::vec3(0.0f, 0.0f, 0.0f), 0.95f, 1.15f, 1.9f, 10, 0.08f, 0.08f, 0.10f); // جسم الكيس
-        addCylinder(v, glm::vec3(0.0f, 1.90f, 0.0f), 1.15f, 0.35f, 0.75f, 10, 0.06f, 0.06f, 0.08f); // عنق الكيس المربوط
+        addCylinder(v, glm::vec3(0.0f, 0.0f, 0.0f), 0.95f, 1.15f, 1.9f, 10, 0.08f, 0.08f, 0.10f);
+        addCylinder(v, glm::vec3(0.0f, 1.90f, 0.0f), 1.15f, 0.35f, 0.75f, 10, 0.06f, 0.06f, 0.08f);
     }
 
-     // بناء 4 طاولات خشبية خارجية مع كراسيها على يمين المطعم (+X)
- void buildRightSideTables(std::vector<float>& v) {
-     float y = baseY + 0.08f;
-     float rightBaseX = restaurantCenter.x + 24.5f; // على يمين المطعم خارج الجدار (+X)
-     float tableOffsets[4][2] = {
-         {  0.0f, -6.5f },
-         {  0.0f,  6.5f },
-         { 10.5f, -6.5f },
-         { 10.5f,  6.5f }
-     };
+    // بناء 4 طاولات خشبية خارجية مع كراسيها على يمين المطعم (+X)
+    void buildRightSideTables(std::vector<float>& v) {
+        float y = baseY + 0.08f;
+        float rightBaseX = restaurantCenter.x + 24.5f;
+        float tableOffsets[4][2] = {
+            {  0.0f, -6.5f },
+            {  0.0f,  6.5f },
+            { 10.5f, -6.5f },
+            { 10.5f,  6.5f }
+        };
 
-     for (auto& off : tableOffsets) {
-         float tx = rightBaseX + off[0];
-         float tz = restaurantCenter.z + off[1];
+        for (auto& off : tableOffsets) {
+            float tx = rightBaseX + off[0];
+            float tz = restaurantCenter.z + off[1];
 
-         // ساق الطاولة وسطحها الخشبي
-         addCylinder(v, glm::vec3(tx, y, tz), 0.30f, 0.30f, 1.30f, 8, 0.34f, 0.22f, 0.13f);
-         addCylinder(v, glm::vec3(tx, y + 1.30f, tz), 1.80f, 1.80f, 0.22f, 12, 0.62f, 0.41f, 0.23f);
+            addCylinder(v, glm::vec3(tx, y, tz), 0.30f, 0.30f, 1.30f, 8, 0.34f, 0.22f, 0.13f);
+            addCylinder(v, glm::vec3(tx, y + 1.30f, tz), 1.80f, 1.80f, 0.22f, 12, 0.62f, 0.41f, 0.23f);
 
-         // 4 كراسٍ حول كل طاولة
-         float seatOffsets[4][2] = { {-2.2f, 0.0f}, {2.2f, 0.0f}, {0.0f, -2.2f}, {0.0f, 2.2f} };
-         for (auto& s : seatOffsets) {
-             float cx = tx + s[0];
-             float cz = tz + s[1];
-             addCylinder(v, glm::vec3(cx, y, cz), 0.58f, 0.58f, 0.85f, 8, 0.48f, 0.31f, 0.18f);
-             addBox(v, glm::vec3(cx, y + 1.28f, cz), glm::vec3(0.90f, 0.82f, 0.24f), 0.42f, 0.27f, 0.16f);
-         }
-     }
- }
-
+            float seatOffsets[4][2] = { {-2.2f, 0.0f}, {2.2f, 0.0f}, {0.0f, -2.2f}, {0.0f, 2.2f} };
+            for (auto& s : seatOffsets) {
+                float cx = tx + s[0];
+                float cz = tz + s[1];
+                addCylinder(v, glm::vec3(cx, y, cz), 0.58f, 0.58f, 0.85f, 8, 0.48f, 0.31f, 0.18f);
+                addBox(v, glm::vec3(cx, y + 1.28f, cz), glm::vec3(0.90f, 0.82f, 0.24f), 0.42f, 0.27f, 0.16f);
+            }
+        }
+    }
 
     // رفع مصفوفة الرؤوس إلى GPU
     void uploadVAO(unsigned int& vao, unsigned int& vbo, size_t& count, const std::vector<float>& verts) {
@@ -219,16 +255,14 @@ public:
 
     void init(float groundY) {
         baseY = groundY;
-        float backBinZ = restaurantCenter.z + 15.8f; // أمام المطعم مباشرة دون سد الباب
+        float backBinZ = restaurantCenter.z + 15.8f;
 
-        // الحاوية اليسرى + كيسان أسودان بداخلها
         bins[0].pos = glm::vec3(restaurantCenter.x - 11.5f, baseY + 0.08f, backBinZ);
         bins[0].vel = glm::vec3(0.0f);
         bins[0].radius = 2.8f;
         bins[0].bags[0] = { bins[0].pos + glm::vec3(-1.1f, 0.35f, 0.0f), glm::vec3(0.0f), 1.15f };
         bins[0].bags[1] = { bins[0].pos + glm::vec3( 1.1f, 0.35f, 0.0f), glm::vec3(0.0f), 1.15f };
 
-        // الحاوية اليمنى + كيسان أسودان بداخلها
         bins[1].pos = glm::vec3(restaurantCenter.x + 11.5f, baseY + 0.08f, backBinZ);
         bins[1].vel = glm::vec3(0.0f);
         bins[1].radius = 2.8f;
@@ -244,6 +278,36 @@ public:
         uploadVAO(plazaVAO, plazaVBO, plazaVertexCount, plazaVerts);
         uploadVAO(binVAO, binVBO, binVertexCount, binVerts);
         uploadVAO(bagVAO, bagVBO, bagVertexCount, bagVerts);
+    }
+
+    // تصادم اللاعب مع الطاولات الخارجية الأربع (مع كراسيها) وحاويتي النفايات الكبيرتين
+    glm::vec3 resolveCollision(const glm::vec3& pos, float radius = 1.4f) const {
+        glm::vec3 out = pos;
+        if (pos.y > baseY + 6.0f || pos.y < baseY - 1.0f) return out;
+
+        // 1. تصادم الـ 4 طاولات الخارجية مع كراسيها على يمين المطعم (+X)
+        float rightBaseX = restaurantCenter.x + 24.5f;
+        float tableOffsets[4][2] = {
+            {  0.0f, -6.5f },
+            {  0.0f,  6.5f },
+            { 10.5f, -6.5f },
+            { 10.5f,  6.5f }
+        };
+        for (auto& off : tableOffsets) {
+            float tx = rightBaseX + off[0];
+            float tz = restaurantCenter.z + off[1];
+            out = pushOutCircle(out, tx, tz, 2.7f, radius);
+        }
+
+        // 2. تصادم حاويتي النفايات الكبيرتين (بعرض 5.2 وعمق 3.2)
+        float halfW = 5.2f * 0.5f;
+        float halfD = 3.2f * 0.5f;
+        for (const auto& bin : bins) {
+            out = pushOutBox(out, bin.pos.x - halfW, bin.pos.x + halfW,
+                             bin.pos.z - halfD, bin.pos.z + halfD, radius);
+        }
+
+        return out;
     }
 
     // تحديث اختياري لتحريك أكياس النفايات مع اللاعب في المستقبل (معطّل افتراضياً)
@@ -283,7 +347,7 @@ public:
         int alphaLoc = glGetUniformLocation(program, "alpha");
         if (alphaLoc >= 0) glUniform1f(alphaLoc, 1.0f);
 
-        // 1. رسم الساحة الضخمة والطرق السوداء
+        // 1. رسم الساحة الضخمة والطرق السوداء والطاولات الخارجية
         glm::mat4 identity(1.0f);
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(identity));
         glBindVertexArray(plazaVAO);

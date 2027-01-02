@@ -34,7 +34,7 @@ public:
     UnderwaterCamera(glm::vec3 startPos = glm::vec3(0.0f, 7.0f, 78.0f))
         : Position(startPos), Front(glm::vec3(0.0f, 0.0f, -1.0f)),
           Up(glm::vec3(0.0f, 1.0f, 0.0f)), Yaw(-90.0f), Pitch(-2.0f),
-         Speed(22.0f), Sensitivity(0.12f), WalkMode(true),
+          Speed(22.0f), Sensitivity(0.12f), WalkMode(true),
           WallFlash(0.0f), LastLogTime(-10.0) {
         updateVectors();
     }
@@ -77,9 +77,8 @@ public:
             bool inDoorZone = std::fabs(newX - b.x) <= b.doorHalf && newZ > b.z;
 
             float outerR = b.r + playerRadius; // حد الدخول من برّا
-            float innerR = b.r - playerRadius; // حد الاصطدام بالجدار من جوا (يمنع الكاميرا تشوف برّا)
+            float innerR = b.r - playerRadius; // حد الاصطدام بالجدار من جوا
 
-            // 1. إذا كنت برّا وحاولت تفوت لجوا
             if (dOld >= outerR && dNew < outerR) {
                 if (!(inDoorZone && HouseDoorOpen[i])) {
                     if (blockedName) *blockedName = b.name;
@@ -87,7 +86,6 @@ public:
                 }
             }
 
-            // 2. إذا كنت جوا وحاولت تطلع أو تفوت بالحيط
             if (dOld <= innerR && dNew > innerR) {
                 if (!(inDoorZone && HouseDoorOpen[i])) {
                     if (blockedName) *blockedName = b.name;
@@ -429,30 +427,46 @@ public:
                     glm::vec3(sx + 6.0f, 0.60f, 9.3f), glm::vec3(sx, 0.60f, 9.3f), 0.85f, 0.78f, 0.42f);
         }
 
-        // 4. ممر بيت بسيط (ألواح خشبية)
+      float sidewalkEdgeZ = 1.0f; // حد التوقف قبل الرصيف (الرصيف يبدأ عند 1.8 والشارع عند 3.0)
+
+        // 4. ممر بيت بسيط (ألواح خشبية) - تتوقف قبل الشارع
+        glm::vec3 patrickPos = UnderwaterCamera::getScaledHouseCenter(0);
+        glm::vec2 patrickDoor = UnderwaterCamera::scaleAroundStreet(-28.0f, -10.8f);
+        float pStart = patrickDoor.y + 0.8f;
+        float pStep = (sidewalkEdgeZ - pStart) / 3.0f;
         for (int i = 0; i < 4; i++) {
-            float pz = -10.0f + i * 3.1f;
-            addBox(propVerts, glm::vec3(-28.0f, 0.58f, pz), glm::vec3(3.4f, 0.16f, 1.15f), 0.36f, 0.30f, 0.24f);
+            float pz = pStart + i * pStep;
+            addBox(propVerts, glm::vec3(patrickPos.x, 0.58f, pz), glm::vec3(3.4f, 0.16f, 1.15f), 0.36f, 0.30f, 0.24f);
         }
 
-        // 5. ممر بيت شفيق (بلاط حجري)
+        // 5. ممر بيت شفيق (بلاط حجري) - يتوقف قبل الشارع
+        glm::vec3 squidPos = UnderwaterCamera::getScaledHouseCenter(1);
+        glm::vec2 squidDoor = UnderwaterCamera::scaleAroundStreet(0.0f, -11.8f);
+        float sStart = squidDoor.y + 0.8f;
+        float sStep = (sidewalkEdgeZ - sStart) / 3.0f;
         for (int i = 0; i < 4; i++) {
-            float pz = -10.8f + i * 3.4f;
-            addBox(propVerts, glm::vec3(0.0f, 0.58f, pz), glm::vec3(3.1f, 0.16f, 1.85f), 0.42f, 0.48f, 0.48f);
+            float pz = sStart + i * sStep;
+            addBox(propVerts, glm::vec3(squidPos.x, 0.58f, pz), glm::vec3(3.1f, 0.16f, 1.85f), 0.42f, 0.48f, 0.48f);
         }
 
-        // 6. ممر بيت سبونج بوب (أحجار دائرية)
+        // 6. ممر بيت سبونج بوب (أحجار دائرية) - متمركزة مع الباب وتتوقف قبل الشارع
+        glm::vec3 pineapplePos = UnderwaterCamera::getScaledHouseCenter(2);
+        glm::vec2 pineappleDoor = UnderwaterCamera::scaleAroundStreet(28.0f, -11.5f);
+        float stoneStartZ = pineappleDoor.y + 0.8f;
+        float stoneEndZ = sidewalkEdgeZ - 0.6f; // حتى الحجر الإضافي (+0.7) ما يلمس الرصيف
+        float stoneStep = (stoneEndZ - stoneStartZ) / 5.0f;
         for (int i = 0; i < 6; i++) {
-            float pz = -10.5f + i * 2.2f;
-            addDisc(propVerts, glm::vec3(28.0f + ((i % 2 == 0) ? -0.6f : 0.6f), 0.52f, pz), 1.35f, 0.92f, 0.15f, 9, 0.44f, 0.48f, 0.46f);
-            addDisc(propVerts, glm::vec3(28.0f + ((i % 2 == 0) ?  0.9f : -0.9f), 0.52f, pz + 0.7f), 0.95f, 0.70f, 0.14f, 8, 0.38f, 0.44f, 0.42f);
+            float pz = stoneStartZ + i * stoneStep;
+            addDisc(propVerts, glm::vec3(pineapplePos.x + ((i % 2 == 0) ? -0.6f : 0.6f), 0.52f, pz), 1.35f, 0.92f, 0.15f, 9, 0.44f, 0.48f, 0.46f);
+            if (i < 5) { // منع الحجر الثاني بالصف الأخير من الخروج للرصيف
+                addDisc(propVerts, glm::vec3(pineapplePos.x + ((i % 2 == 0) ?  0.9f : -0.9f), 0.52f, pz + stoneStep * 0.5f), 0.95f, 0.70f, 0.14f, 8, 0.38f, 0.44f, 0.42f);
+            }
         }
-
         // 7. أزهار بحرية صغيرة جنب الأبواب الثلاثة
-        addSeaFlower(propVerts,  21.5f, 0.3f, -11.5f, 1.1f, 0.86f, 0.52f, 0.76f);
-        addSeaFlower(propVerts,  34.2f, 0.3f, -11.8f, 1.2f, 0.92f, 0.78f, 0.32f);
-        addSeaFlower(propVerts,  -7.5f, 0.3f, -12.0f, 0.9f, 0.72f, 0.55f, 0.88f);
-        addSeaFlower(propVerts, -22.5f, 0.3f, -11.2f, 1.0f, 0.90f, 0.55f, 0.35f);
+        addSeaFlower(propVerts,  pineapplePos.x - 6.5f, 0.3f, pineappleDoor.y, 1.1f, 0.86f, 0.52f, 0.76f);
+        addSeaFlower(propVerts,  pineapplePos.x + 6.2f, 0.3f, pineappleDoor.y - 0.3f, 1.2f, 0.92f, 0.78f, 0.32f);
+        addSeaFlower(propVerts,  squidPos.x - 7.5f,     0.3f, squidDoor.y, 0.9f, 0.72f, 0.55f, 0.88f);
+        addSeaFlower(propVerts,  patrickPos.x + 5.5f,   0.3f, patrickDoor.y, 1.0f, 0.90f, 0.55f, 0.35f);
 
         // 8. صخور المقدمة على الأطراف فقط
         addRockMound(propVerts, -64.0f, -0.5f, 48.0f, 10.0f, 4.5f, 8.5f, 0.14f, 0.24f, 0.30f);

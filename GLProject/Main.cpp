@@ -26,6 +26,7 @@ float lastY = WINDOW_HEIGHT / 2.0f;
 bool firstMouse = true;
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
+bool krustyDoorOpen = false;
 
 // 0. شيدر خلفية البحر المتدرّجة مع تموّجات سطح الماء
 const char *bgVSrc = R"(
@@ -37,8 +38,6 @@ void main() {
     gl_Position = vec4(aPos, 0.9999, 1.0);
 }
 )";
-bool krustyDoorOpen = false;
-
 
 const char *bgFSrc = R"(
 #version 330 core
@@ -275,6 +274,7 @@ int main()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE);
 
     GLFWwindow *window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Bikini Bottom - Underwater 3D", nullptr, nullptr);
     if (!window)
@@ -359,11 +359,8 @@ int main()
     KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
     krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
-
     KrustyPlazaZone krustyPlaza(glm::vec3(0.0f, 0.0f, 44.0f), glm::vec3(0.0f, 0.0f, 12.0f));
-krustyPlaza.init(env.getHeight(0.0f, 44.0f));
-
-
+    krustyPlaza.init(env.getHeight(0.0f, 44.0f));
 
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
@@ -392,19 +389,6 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
 
     while (!glfwWindowShouldClose(window))
     {
-
-        static bool mPressed = false;
-        static bool cursorLocked = true;
-        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS && !mPressed)
-        {
-            cursorLocked = !cursorLocked;
-            glfwSetInputMode(window, GLFW_CURSOR, cursorLocked ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
-            mPressed = true;
-        }
-        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_RELEASE)
-            mPressed = false;
-
-
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
@@ -413,6 +397,19 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
 
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window, true);
+
+        // زر M لإظهار أو إخفاء مؤشر الماوس (فك القفل)
+        static bool mPressed = false;
+        static bool cursorLocked = true;
+        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS && !mPressed)
+        {
+            cursorLocked = !cursorLocked;
+            glfwSetInputMode(window, GLFW_CURSOR, cursorLocked ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+            firstMouse = true;
+            mPressed = true;
+        }
+        if (glfwGetKey(window, GLFW_KEY_M) == GLFW_RELEASE)
+            mPressed = false;
 
         // زر F للتبديل بين وضع المشي على الأرض والطيران الحر
         static bool fPressed = false;
@@ -433,7 +430,7 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
             camera.processMouse(0.0f, 0.0f);
         }
 
-        // زر O لفتح أو إغلاق باب البيت القريب منك
+        // زر O لفتح أو إغلاق باب البيت القريب أو باب مقرمش سلطع
         static bool oPressed = false;
         bool oNow = glfwGetKey(window, GLFW_KEY_O) == GLFW_PRESS;
         if (oNow && !oPressed)
@@ -449,12 +446,11 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
                                   0.85f);
             }
             else if (krustyKrab.isNearDoor(camera.Position))
-{
-    krustyDoorOpen = !krustyDoorOpen;
-    std::cout << (krustyDoorOpen ? "تم فتح باب سلطع برغر!" : "تم إغلاق باب سلطع برغر!") << std::endl;
-    audio.playOneShot(krustyDoorOpen ? "assets/audio/door_open.mp3" : "assets/audio/door_close.mp3", 0.85f);
-}
-
+            {
+                krustyDoorOpen = !krustyDoorOpen;
+                std::cout << (krustyDoorOpen ? "تم فتح باب سلطع برغر!" : "تم إغلاق باب سلطع برغر!") << std::endl;
+                audio.playOneShot(krustyDoorOpen ? "assets/audio/door_open.mp3" : "assets/audio/door_close.mp3", 0.85f);
+            }
         }
         oPressed = oNow;
 
@@ -467,8 +463,8 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
         }
         lPressed = lNow;
 
-        // زر Shift لمضاعفة سرعة الحركة بشكل أكبر
-        camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 42.0f : 22.0f;
+        // سرعة هادئة ومناسبة للمشي (Shift للركض)
+        camera.Speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 28.0f : 14.0f;
 
         float groundY = env.getHeight(camera.Position.x, camera.Position.z);
         camera.processKeyboard(window, deltaTime, groundY, currentFrame);
@@ -477,14 +473,15 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
         if (camera.WalkMode)
         {
             traffic.checkPlayerHit(camera.Position.x, camera.Position.z);
-            camera.Position = krustyKrab.resolveCollision(camera.Position, 2.0f, krustyDoorOpen);
         }
 
         // تصادم اللاعب مع منصة الصاروخ والدولاب المائي (الملاهي)
         camera.Position = arcade.resolveCollision(camera.Position, 2.0f);
 
+        // تصادم اللاعب مع جدران مطعم مقرمش سلطع (يسمح بالدخول من الباب المفتوح فقط)
         camera.Position = krustyKrab.resolveCollision(camera.Position, 1.4f, krustyDoorOpen);
-
+        
+        camera.Position = krustyPlaza.resolveCollision(camera.Position, 1.4f);
 
         arcade.update(deltaTime);
 
@@ -561,7 +558,7 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
             glDrawArrays(GL_TRIANGLES, 0, 6);
             glEnable(GL_DEPTH_TEST);
 
-            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي ومطعم مقرمش سلطع
+            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي ومطعم مقرمش سلطع وساحته
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
@@ -585,7 +582,6 @@ krustyPlaza.init(env.getHeight(0.0f, 44.0f));
             arcade.draw(envProgram, model);
             krustyPlaza.draw(envProgram);
             krustyKrab.draw(envProgram, krustyDoorOpen, deltaTime);
-
 
             // 2. أشعة الشمس المائلة تحت الماء (God Rays)
             glDepthMask(GL_FALSE);
