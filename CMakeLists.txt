@@ -63,9 +63,13 @@ file(GLOB GLPROJECT_SOURCES
     "GLProject/**/*.c"
 )
 
+# TrafficSystem.cpp is listed explicitly so CMake reconfigures when it is added.
+list(FILTER GLPROJECT_SOURCES EXCLUDE REGEX "TrafficSystem[.]cpp$")
+
 # Pass the detected list and any extra shared source files to add_executable
 add_executable(GLProject
     ${GLPROJECT_SOURCES}
+    GLProject/TrafficSystem.cpp
     OpenGL.SharedModule/src/glad.c
 )
 

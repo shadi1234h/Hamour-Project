@@ -2,6 +2,7 @@
 #define WINDOW_HEIGHT 700
 
 #include "libs/glad_loader_docs.h"
+#include "shader_program.h"
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -11,15 +12,13 @@
 #include <cmath>
 
 #include "Environment.h"
+#include "TrafficSystem.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
-<<<<<<< HEAD
 #include "KrustyKrab.h"
-=======
 #include "interior/PineappleInterior.h"
 #include "interior/SquidwardInterior.h"
 #include "AudioSystem.h"
->>>>>>> origin/main
 
 const glm::vec3 START_POS(0.0f, 7.0f, 78.0f);
 UnderwaterCamera camera(START_POS);
@@ -28,225 +27,6 @@ float lastY = WINDOW_HEIGHT / 2.0f;
 bool firstMouse = true;
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
-
-// 0. شيدر خلفية البحر المتدرّجة مع تموّجات سطح الماء
-const char *bgVSrc = R"(
-#version 330 core
-layout (location = 0) in vec2 aPos;
-out vec2 uv;
-void main() {
-    uv = aPos * 0.5 + 0.5;
-    gl_Position = vec4(aPos, 0.9999, 1.0);
-}
-)";
-
-const char *bgFSrc = R"(
-#version 330 core
-in vec2 uv;
-uniform float time;
-out vec4 FragColor;
-
-void main() {
-    vec2 center = vec2(0.48, 0.92);
-    vec2 d = (uv - center) * vec2(0.95, 1.35);
-    float dist = length(d);
-
-    float ripple1 = sin(uv.x * 22.0 + time * 1.1) * cos(uv.y * 30.0 - time * 0.7);
-    float ripple2 = cos(uv.x * 35.0 - time * 0.9) * sin(uv.y * 18.0 + time * 0.8);
-    float surfaceMask = smoothstep(0.68, 0.99, uv.y);
-    float surfaceSparkle = smoothstep(0.2, 1.0, (ripple1 + ripple2) * 0.5 + 0.5) * surfaceMask * 0.35;
-
-    vec3 deepAbyss   = vec3(0.043, 0.169, 0.275);
-    vec3 midOcean    = vec3(0.110, 0.431, 0.549);
-    vec3 surfaceGlow = vec3(0.294, 0.765, 0.835);
-
-    float glow = smoothstep(1.05, 0.0, dist);
-    vec3 col = mix(deepAbyss, midOcean, smoothstep(0.0, 0.82, uv.y));
-    col = mix(col, surfaceGlow, glow * 0.72);
-    col += vec3(0.45, 0.90, 0.95) * surfaceSparkle;
-
-    FragColor = vec4(col, 1.0);
-}
-)";
-
-// 1. شيدر البيئة والبيوت (إضاءة شمسية مائية + Caustics + عمق فيروزي)
-const char *vSrc = R"(
-#version 330 core
-layout (location = 0) in vec3 pos;
-layout (location = 1) in vec3 vertexColor;
-
-uniform mat4 model, view, perspective;
-out vec3 color;
-out vec3 worldPos;
-out float dist;
-
-void main() {
-    color = vertexColor;
-    vec4 wp = model * vec4(pos, 1.0);
-    worldPos = wp.xyz;
-    vec4 viewPos = view * wp;
-    dist = length(viewPos.xyz);
-    gl_Position = perspective * viewPos;
-}
-)";
-
-const char *fSrc = R"(
-#version 330 core
-in vec3 color;
-in vec3 worldPos;
-in float dist;
-
-uniform float time;
-uniform float alpha = 1.0;
-uniform float interiorLight = 0.0;
-out vec4 FragColor;
-
-void main() {
-    vec3 dx = dFdx(worldPos);
-    vec3 dy = dFdy(worldPos);
-    vec3 rawNormal = cross(dx, dy);
-    float nLen = length(rawNormal);
-    vec3 normal = (nLen > 0.0001) ? (rawNormal / nLen) : vec3(0.0, 1.0, 0.0);
-
-    vec3 lightDir = normalize(vec3(0.18, 1.0, 0.25));
-    float diff = max(dot(normal, lightDir), 0.48);
-
-    if (interiorLight > 0.5) {
-        vec3 warm = color * vec3(1.35, 1.22, 1.02);
-        FragColor = vec4(clamp(warm, 0.0, 1.0), alpha);
-        return;
-    }
-
-    float caustics = 0.0;
-    if (worldPos.y < 3.5) {
-        float w1 = sin(worldPos.x * 0.26 + time * 1.3) * cos(worldPos.z * 0.22 + time * 1.0);
-        float w2 = sin((worldPos.x * 0.19 - worldPos.z * 0.28) - time * 0.85);
-        float w3 = cos((worldPos.x + worldPos.z) * 0.15 + time * 1.15);
-        float pattern = (w1 + w2 + w3) / 3.0;
-        caustics = smoothstep(0.15, 0.85, pattern) * 0.34;
-    }
-
-    vec3 waterAbsorption = vec3(0.42, 0.84, 0.96);
-    float absorbFactor = clamp(dist * 0.0038, 0.05, 0.72);
-    vec3 underwaterColor = mix(color, color * waterAbsorption, absorbFactor);
-
-    vec3 waterTint = vec3(0.110, 0.431, 0.549);
-    float tintStrength = clamp(dist * 0.0032, 0.06, 0.42);
-    vec3 litColor = mix(underwaterColor, waterTint, tintStrength) * (diff + caustics);
-
-    float heightFactor = clamp((worldPos.y + 4.0) / 45.0, 0.0, 1.0);
-    vec3 abyssBlue   = vec3(0.043, 0.169, 0.275);
-    vec3 midOcean    = vec3(0.110, 0.431, 0.549);
-    vec3 surfaceGlow = vec3(0.294, 0.765, 0.835);
-
-    vec3 fogColor = mix(abyssBlue, midOcean, smoothstep(0.0, 0.55, heightFactor));
-    fogColor = mix(fogColor, surfaceGlow, smoothstep(0.50, 1.0, heightFactor));
-
-    float fogFactor = clamp(exp(-0.0056 * dist), 0.0, 1.0);
-    FragColor = vec4(mix(fogColor, litColor, fogFactor), alpha);
-}
-)";
-
-// 2. شيدر أشعة الشمس المائلة تحت الماء (God Rays)
-const char *rVSrc = R"(
-#version 330 core
-layout (location = 0) in vec3 aPos;
-layout (location = 1) in float aAlpha;
-
-uniform mat4 model, view, perspective;
-out float vAlpha;
-
-void main() {
-    vAlpha = aAlpha;
-    gl_Position = perspective * view * model * vec4(aPos, 1.0);
-}
-)";
-
-const char *rFSrc = R"(
-#version 330 core
-in float vAlpha;
-uniform float time;
-uniform float rayPhase;
-out vec4 FragColor;
-
-void main() {
-    float shimmer = 0.72 + 0.28 * sin(time * 0.85 + rayPhase);
-    vec3 rayColor = vec3(0.38, 0.88, 0.94);
-    FragColor = vec4(rayColor, vAlpha * 0.16 * shimmer);
-}
-)";
-
-// 3. شيدر الفقاعات المتصاعدة
-const char *bVSrc = R"(
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 view, perspective;
-uniform float time;
-void main() {
-    vec3 p = aPos;
-    p.y = mod(p.y + time * 2.5, 45.0);
-    p.x += sin(time * 1.5 + aPos.z) * 0.6;
-    gl_Position = perspective * view * vec4(p, 1.0);
-    gl_PointSize = 6.5;
-}
-)";
-
-const char *bFSrc = R"(
-#version 330 core
-out vec4 FragColor;
-void main() {
-    vec2 c = gl_PointCoord - vec2(0.5);
-    float d = length(c);
-    if (d > 0.5) discard;
-    float rim = smoothstep(0.28, 0.5, d);
-    FragColor = vec4(0.68, 0.94, 0.98, 0.35 + rim * 0.5);
-}
-)";
-
-void checkShader(GLuint shader, const char *type)
-{
-    GLint success;
-    char infoLog[512];
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-    if (!success)
-    {
-        glGetShaderInfoLog(shader, 512, nullptr, infoLog);
-        std::cerr << "ERROR::SHADER::" << type << "::COMPILATION_FAILED\n"
-                  << infoLog << std::endl;
-    }
-}
-
-GLuint buildProgram(const char *vCode, const char *fCode)
-{
-    GLuint v = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(v, 1, &vCode, nullptr);
-    glCompileShader(v);
-    checkShader(v, "VERTEX");
-
-    GLuint f = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(f, 1, &fCode, nullptr);
-    glCompileShader(f);
-    checkShader(f, "FRAGMENT");
-
-    GLuint p = glCreateProgram();
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-
-    GLint success;
-    char infoLog[512];
-    glGetProgramiv(p, GL_LINK_STATUS, &success);
-    if (!success)
-    {
-        glGetProgramInfoLog(p, 512, nullptr, infoLog);
-        std::cerr << "ERROR::PROGRAM::LINKING_FAILED\n"
-                  << infoLog << std::endl;
-    }
-
-    glDeleteShader(v);
-    glDeleteShader(f);
-    return p;
-}
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height)
 {
@@ -304,10 +84,28 @@ int main()
         audio.playBubblesLoop("assets/audio/Bubbles.mp3", 0.14f);
     }
 
-    GLuint bgProgram = buildProgram(bgVSrc, bgFSrc);
-    GLuint envProgram = buildProgram(vSrc, fSrc);
-    GLuint rayProgram = buildProgram(rVSrc, rFSrc);
-    GLuint bubbleProgram = buildProgram(bVSrc, bFSrc);
+    // shaderFilePaths
+    // إذا عدّلنا المسارات لازم تطابق الملفات ضمن مجلد الشيدرز المنسوخ جنب البرنامج.
+    ShaderProgram bgShader("shaders/water_bg.vert", "shaders/water_bg.frag");
+    ShaderProgram envShader("shaders/env_underwater.vert", "shaders/env_underwater.frag");
+    ShaderProgram rayShader("shaders/god_rays.vert", "shaders/god_rays.frag");
+    ShaderProgram bubbleShader("shaders/bubbles.vert", "shaders/bubbles.frag");
+
+    // shaderLoadErrors
+    // إذا فشل أي زوج من الشيدرز منوقف التشغيل بدل ما نكمل ببرنامج غير صالح.
+    bool shaderError = false;
+    if (bgShader.getError()) { std::cerr << "Failed to load/compile water background shaders." << std::endl; shaderError = true; }
+    if (envShader.getError()) { std::cerr << "Failed to load/compile underwater environment shaders." << std::endl; shaderError = true; }
+    if (rayShader.getError()) { std::cerr << "Failed to load/compile God Rays shaders." << std::endl; shaderError = true; }
+    if (bubbleShader.getError()) { std::cerr << "Failed to load/compile bubbles shaders." << std::endl; shaderError = true; }
+    if (shaderError) { glfwTerminate(); return -1; }
+
+    // shaderProgramHandles
+    // إذا عدّلنا الربط لازم تضل البرامج متوافقة مع استدعاءات الرسم والـ uniforms الموجودة.
+    GLuint bgProgram = bgShader.getProgram();
+    GLuint envProgram = envShader.getProgram();
+    GLuint rayProgram = rayShader.getProgram();
+    GLuint bubbleProgram = bubbleShader.getProgram();
 
     float bgVerts[] = {
         -1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f,
@@ -325,7 +123,7 @@ int main()
     BikiniBottomEnv env;
     env.init(100, 3.5f);
 
-    BikiniBottomTraffic traffic;
+    TrafficSystem traffic;
     traffic.init();
 
     ConchStreetHouses houses;
@@ -356,8 +154,8 @@ int main()
     ArcadeZone arcade(glm::vec2(88.0f, -30.0f));
     arcade.init(env.getHeight(88.0f, -30.0f));
 
-      KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
-krustyKrab.init(env.getHeight(0.0f, 44.0f));
+    KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
+    krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
@@ -447,6 +245,8 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
         float groundY = env.getHeight(camera.Position.x, camera.Position.z);
         camera.processKeyboard(window, deltaTime, groundY, currentFrame);
 
+        traffic.update(deltaTime);
+
         // تصادم اللاعب مع السيارات والمشاة
         if (camera.WalkMode)
         {
@@ -491,26 +291,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
         pineappleInterior.update(deltaTime, camera.HouseDoorOpen[2]);
 
-<<<<<<< HEAD
-        env.draw();
-        houses.draw(envProgram, camera.HouseDoorOpen, deltaTime);
-        traffic.draw(envProgram, deltaTime);
-        arcade.draw(envProgram, model);
-        krustyKrab.draw(envProgram);
-
-
-        // 2. أشعة الشمس المائلة تحت الماء (God Rays)
-        glDepthMask(GL_FALSE);
-        glUseProgram(rayProgram);
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(glGetUniformLocation(rayProgram, "perspective"), 1, GL_FALSE, glm::value_ptr(perspective));
-        glUniform1f(glGetUniformLocation(rayProgram, "time"), currentFrame);
-        glBindVertexArray(rayVAO);
-
-        for (const auto &r : rays)
-=======
         if (insidePineapple)
->>>>>>> origin/main
         {
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
@@ -550,7 +331,7 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
             glDrawArrays(GL_TRIANGLES, 0, 6);
             glEnable(GL_DEPTH_TEST);
 
-            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي
+            // 1. البيئة والبيوت والسيارات ومنطقة الملاهي ومطعم سلطع برغر
             glUseProgram(envProgram);
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "model"), 1, GL_FALSE, glm::value_ptr(model));
             glUniformMatrix4fv(glGetUniformLocation(envProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
@@ -571,8 +352,9 @@ krustyKrab.init(env.getHeight(0.0f, 44.0f));
                 pineappleInterior.draw(envProgram, camera.HouseDoorOpen[2], camera.Position);
             }
 
-            traffic.draw(envProgram, deltaTime);
+            traffic.draw(envProgram);
             arcade.draw(envProgram, model);
+            krustyKrab.draw(envProgram);
 
             // 2. أشعة الشمس المائلة تحت الماء (God Rays)
             glDepthMask(GL_FALSE);

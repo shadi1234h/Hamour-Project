@@ -1,4 +1,5 @@
 #include "ArcadeZone.h"
+#include "../GeometryUtils.h"
 
 ArcadeZone::ArcadeZone(glm::vec2 centerXZ)
     : m_centerXZ(centerXZ)
@@ -42,17 +43,12 @@ void ArcadeZone::triggerLaunch()
 
 void ArcadeZone::addTri(std::vector<float> &v, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 col)
 {
-    glm::vec3 p[3] = {a, b, c};
-    for (const auto &q : p)
-    {
-        v.insert(v.end(), {q.x, q.y, q.z, col.x, col.y, col.z});
-    }
+    GeometryUtils::addTri(v, a, b, c, col);
 }
 
 void ArcadeZone::addQuad(std::vector<float> &v, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 col)
 {
-    addTri(v, a, b, c, col);
-    addTri(v, a, c, d, col);
+    GeometryUtils::addQuad(v, a, b, c, d, col);
 }
 
 void ArcadeZone::addBox(std::vector<float> &v, glm::vec3 c, glm::vec3 sz, glm::vec3 col)

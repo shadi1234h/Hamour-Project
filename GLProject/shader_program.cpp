@@ -1,27 +1,41 @@
 #include "shader_program.h"
 #include <fstream>
 #include <iostream>
-#include<string>
+#include <string>
 
 using namespace std;
 
+bool readShaderFile(const char* path, std::string& outCode) {
+    const std::string candidates[] = {
+        path,
+        std::string("GLProject/") + path,
+        std::string("build/") + path,
+        std::string("../GLProject/") + path
+    };
+    for (const std::string& candidate : candidates) {
+        std::ifstream file(candidate);
+        if (!file.is_open())
+            continue;
+        outCode.clear();
+        std::string line;
+        while (std::getline(file, line))
+            outCode += line + '\n';
+        if (!outCode.empty())
+            return true;
+    }
+    std::cerr << "ERROR::SHADER::FILE_NOT_FOUND: " << path << std::endl;
+    return false;
+}
+
 ShaderProgram::ShaderProgram(const char* vertexShaderPath,
     const char* fragmentShaderPath) {
+    program = 0;
     string vertexShaderString, fragmentShaderString;
-    string buffer;
-
-    ifstream vertexShaderFile(vertexShaderPath);
-    ifstream fragmentShaderFile(fragmentShaderPath);
-
-    while (getline(vertexShaderFile, buffer))
-        vertexShaderString += buffer + '\n';
-
-    vertexShaderFile.close();
-
-    while (getline(fragmentShaderFile, buffer))
-        fragmentShaderString += buffer + '\n';
-
-    fragmentShaderFile.close();
+    if (!readShaderFile(vertexShaderPath, vertexShaderString) ||
+        !readShaderFile(fragmentShaderPath, fragmentShaderString)) {
+        error = true;
+        return;
+    }
 
     const char* vertexShaderCode = vertexShaderString.c_str();
     const char* fragmentShaderCode = fragmentShaderString.c_str();

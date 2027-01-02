@@ -1,4 +1,5 @@
 #pragma once
+#include "GeometryUtils.h"
 #include "libs/glad_loader_docs.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -29,18 +30,12 @@ private:
 
     void addTri(std::vector<float>& verts, glm::vec3 a, glm::vec3 b, glm::vec3 c,
                 float r, float g, float b_col) {
-        float v[] = {
-            a.x, a.y, a.z, r, g, b_col,
-            b.x, b.y, b.z, r, g, b_col,
-            c.x, c.y, c.z, r, g, b_col
-        };
-        verts.insert(verts.end(), std::begin(v), std::end(v));
+        GeometryUtils::addTri(verts, a, b, c, glm::vec3(r, g, b_col));
     }
 
     void addQuad(std::vector<float>& verts, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 p4,
                  float r, float g, float b) {
-        addTri(verts, p1, p2, p3, r, g, b);
-        addTri(verts, p1, p3, p4, r, g, b);
+        GeometryUtils::addQuad(verts, p1, p2, p3, p4, glm::vec3(r, g, b));
     }
 
     void addBox(std::vector<float>& verts, glm::vec3 center, glm::vec3 size,

@@ -1,4 +1,5 @@
 #pragma once
+#include "GeometryUtils.h"
 #include "libs/glad_loader_docs.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -22,18 +23,12 @@ private:
     // قصة 0: دوال أساسية لبناء المثلثات والرباعيات والصناديق والأقواس
     void addTri(std::vector<float>& v, glm::vec3 a, glm::vec3 b, glm::vec3 c,
                 float r, float g, float bCol) {
-        float data[] = {
-            a.x, a.y, a.z, r, g, bCol,
-            b.x, b.y, b.z, r, g, bCol,
-            c.x, c.y, c.z, r, g, bCol
-        };
-        v.insert(v.end(), std::begin(data), std::end(data));
+        GeometryUtils::addTri(v, a, b, c, glm::vec3(r, g, bCol));
     }
 
     void addQuad(std::vector<float>& v, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 p4,
                  float r, float g, float bCol) {
-        addTri(v, p1, p2, p3, r, g, bCol);
-        addTri(v, p1, p3, p4, r, g, bCol);
+        GeometryUtils::addQuad(v, p1, p2, p3, p4, glm::vec3(r, g, bCol));
     }
 
     void addWoodBox(std::vector<float>& v, glm::vec3 center, glm::vec3 size,

@@ -1,4 +1,5 @@
 #pragma once
+#include "GeometryUtils.h"
 #include "libs/glad_loader_docs.h"
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -253,18 +254,12 @@ private:
     size_t bubblesCount;
 
     void addTri(std::vector<float>& verts, glm::vec3 a, glm::vec3 b, glm::vec3 c, float r, float g, float bl) {
-        float v[] = {
-            a.x, a.y, a.z, r, g, bl,
-            b.x, b.y, b.z, r, g, bl,
-            c.x, c.y, c.z, r, g, bl
-        };
-        verts.insert(verts.end(), std::begin(v), std::end(v));
+        GeometryUtils::addTri(verts, a, b, c, glm::vec3(r, g, bl));
     }
 
     void addQuad(std::vector<float>& verts, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 p4,
                  float r, float g, float b) {
-        addTri(verts, p1, p2, p3, r, g, b);
-        addTri(verts, p1, p3, p4, r, g, b);
+        GeometryUtils::addQuad(verts, p1, p2, p3, p4, glm::vec3(r, g, b));
     }
 
     void addBox(std::vector<float>& verts, glm::vec3 c, glm::vec3 sz, float r, float g, float b) {
@@ -542,179 +537,5 @@ public:
         glDeleteBuffers(1, &propsVBO);
         glDeleteVertexArrays(1, &bubblesVAO);
         glDeleteBuffers(1, &bubblesVBO);
-    }
-};
-
-// ==========================================================
-// قناديل البحر الشفافة الطايرة فقط
-// ==========================================================
-
-class BikiniBottomTraffic {
-private:
-    typedef std::vector<float> Verts;
-    typedef glm::vec3 V3;
-
-    struct Mesh { unsigned int vao = 0, vbo = 0; int count = 0; };
-    Mesh jellies[3];    // قناديل البحر الشفافة (زهري، بنفسجي، سماوي)
-    float clock = 0.0f;
-
-    void addTri(Verts& v, V3 a, V3 b, V3 c, V3 col) {
-        V3 p[3] = { a, b, c };
-        for (const V3& q : p)
-            v.insert(v.end(), { q.x, q.y, q.z, col.x, col.y, col.z });
-    }
-
-    void addQuad(Verts& v, V3 a, V3 b, V3 c, V3 d, V3 col) {
-        addTri(v, a, b, c, col);
-        addTri(v, a, c, d, col);
-    }
-
-    void addBlob(Verts& v, V3 c, V3 rad, V3 col, int st = 9, int sl = 14) {
-        auto pt = [&](int i, int j) {
-            float la = -1.5708f + 3.14159f * i / st, lo = 6.28318f * j / sl;
-            return c + V3(cos(la) * cos(lo) * rad.x, sin(la) * rad.y, cos(la) * sin(lo) * rad.z);
-        };
-        for (int i = 0; i < st; i++)
-            for (int j = 0; j < sl; j++)
-                addQuad(v, pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j),
-                        col * (0.82f + 0.18f * (float)i / st));
-    }
-
-    void buildJellyfish(Verts& v, V3 bellCol, V3 spotCol, V3 tentCol) {
-        const int stacks = 9;
-        const int slices = 18;
-        const float radius = 1.28f;
-        const float height = 1.05f;
-
-        auto bellPt = [&](int i, int j) {
-            float t = (float)i / stacks;
-            float lat = t * 1.5708f;
-            float lon = 6.28318f * j / slices;
-            float ruffle = (i == 0) ? (1.0f + 0.07f * std::sin(lon * 6.0f)) : 1.0f;
-            float r = std::cos(lat) * radius * ruffle;
-            float y = std::sin(lat) * height;
-            if (i == 0) y -= 0.08f * std::cos(lon * 6.0f);
-            return V3(std::cos(lon) * r, y, std::sin(lon) * r);
-        };
-
-        for (int i = 0; i < stacks; i++) {
-            float shade = 0.78f + 0.22f * ((float)i / stacks);
-            for (int j = 0; j < slices; j++) {
-                addQuad(v, bellPt(i, j), bellPt(i, j + 1), bellPt(i + 1, j + 1), bellPt(i + 1, j), bellCol * shade);
-            }
-        }
-
-        addBlob(v, V3( 0.55f, 0.62f,  0.42f), V3(0.24f, 0.16f, 0.22f), spotCol, 6, 8);
-        addBlob(v, V3(-0.62f, 0.50f,  0.28f), V3(0.22f, 0.15f, 0.20f), spotCol, 6, 8);
-        addBlob(v, V3( 0.10f, 0.80f, -0.48f), V3(0.25f, 0.16f, 0.24f), spotCol, 6, 8);
-
-        for (int k = 0; k < 6; k++) {
-            float ang = k * 6.28318f / 6.0f;
-            float bx = std::cos(ang) * 0.56f;
-            float bz = std::sin(ang) * 0.56f;
-            const int segs = 7;
-            const float totalLen = 2.6f + (k % 2) * 0.55f;
-            const float thick = 0.055f;
-            for (int s = 0; s < segs; s++) {
-                float t0 = (float)s / segs;
-                float t1 = (float)(s + 1) / segs;
-                float y0 = -t0 * totalLen;
-                float y1 = -t1 * totalLen;
-                float w0 = std::sin(t0 * 5.0f + k * 1.2f) * 0.22f * t0;
-                float w1 = std::sin(t1 * 5.0f + k * 1.2f) * 0.22f * t1;
-                V3 p0(bx + w0, y0, bz + w0 * 0.6f);
-                V3 p1(bx + w1, y1, bz + w1 * 0.6f);
-                float r0 = thick * (1.0f - t0 * 0.45f);
-                addQuad(v, p0 + V3(-r0, 0, 0), p0 + V3(r0, 0, 0), p1 + V3(r0 * 0.85f, 0, 0), p1 + V3(-r0 * 0.85f, 0, 0), tentCol);
-                addQuad(v, p0 + V3(0, 0, -r0), p0 + V3(0, 0, r0), p1 + V3(0, 0, r0 * 0.85f), p1 + V3(0, 0, -r0 * 0.85f), tentCol * 0.9f);
-            }
-        }
-    }
-
-    void upload(Mesh& m, const Verts& v) {
-        m.count = static_cast<int>(v.size() / 6);
-        glGenVertexArrays(1, &m.vao);
-        glGenBuffers(1, &m.vbo);
-        glBindVertexArray(m.vao);
-        glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
-        glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(float), v.data(), GL_STATIC_DRAW);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
-        glEnableVertexAttribArray(1);
-        glBindVertexArray(0);
-    }
-
-    void drawAt(int modelLoc, const Mesh& m, const glm::mat4& mat) const {
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(mat));
-        glBindVertexArray(m.vao);
-        glDrawArrays(GL_TRIANGLES, 0, m.count);
-    }
-
-public:
-    bool checkPlayerHit(float& camX, float& camZ) {
-        (void)camX;
-        (void)camZ;
-        return false;
-    }
-
-    void init() {
-        const V3 jBell[3] = { V3(0.98f, 0.50f, 0.80f), V3(0.70f, 0.48f, 0.98f), V3(0.38f, 0.86f, 0.98f) };
-        const V3 jSpot[3] = { V3(0.82f, 0.18f, 0.56f), V3(0.46f, 0.18f, 0.80f), V3(0.14f, 0.58f, 0.84f) };
-        const V3 jTent[3] = { V3(0.98f, 0.70f, 0.90f), V3(0.82f, 0.66f, 1.00f), V3(0.64f, 0.94f, 1.00f) };
-
-        for (int i = 0; i < 3; i++) {
-            Verts jv;
-            buildJellyfish(jv, jBell[i], jSpot[i], jTent[i]);
-            upload(jellies[i], jv);
-        }
-    }
-
-    void draw(unsigned int program, float deltaTime) {
-        float dt = glm::min(deltaTime, 0.05f);
-        clock += dt;
-        int modelLoc = glGetUniformLocation(program, "model");
-        int alphaLoc = glGetUniformLocation(program, "alpha");
-
-        struct JellyCfg { float cx, baseY, cz, rx, rz, speed, phase, scale; int meshIdx; };
-        static const JellyCfg jCfg[6] = {
-            { -18.0f, 18.0f, -12.0f, 12.0f,  8.0f, 0.22f, 0.0f, 1.05f, 0 },
-            {  16.0f, 22.0f, -14.0f, 14.0f,  7.0f, 0.19f, 1.4f, 0.95f, 1 },
-            {   2.0f, 25.0f, -20.0f, 16.0f,  9.0f, 0.16f, 2.8f, 1.15f, 2 },
-            {  36.0f, 19.0f,   4.0f, 10.0f,  9.0f, 0.21f, 3.7f, 0.90f, 0 },
-            { -42.0f, 21.0f,   2.0f, 11.0f, 10.0f, 0.18f, 4.9f, 1.00f, 2 },
-            {   0.0f, 16.0f,  26.0f, 18.0f,  8.0f, 0.20f, 5.8f, 0.92f, 1 }
-        };
-
-        glDepthMask(GL_FALSE);
-        glUniform1f(alphaLoc, 0.58f);
-
-        for (const auto& j : jCfg) {
-            float t = clock * j.speed + j.phase;
-            float x = j.cx + std::cos(t) * j.rx;
-            float z = j.cz + std::sin(t) * j.rz;
-            float pulse = std::sin(clock * 2.4f + j.phase);
-            float y = j.baseY + std::sin(clock * 0.9f + j.phase) * 2.4f + pulse * 0.35f;
-
-            float sx = j.scale * (1.0f + pulse * 0.08f);
-            float sy = j.scale * (1.0f - pulse * 0.07f);
-            float sz = sx;
-
-            glm::mat4 m = glm::translate(glm::mat4(1.0f), V3(x, y, z));
-            m = glm::rotate(m, std::sin(clock * 0.7f + j.phase) * 0.15f, V3(0, 0, 1));
-            m = glm::scale(m, V3(sx, sy, sz));
-            drawAt(modelLoc, jellies[j.meshIdx], m);
-        }
-
-        glUniform1f(alphaLoc, 1.0f);
-        glDepthMask(GL_TRUE);
-        glBindVertexArray(0);
-    }
-
-    ~BikiniBottomTraffic() {
-        for (int i = 0; i < 3; i++) {
-            glDeleteVertexArrays(1, &jellies[i].vao);
-            glDeleteBuffers(1, &jellies[i].vbo);
-        }
     }
 };
