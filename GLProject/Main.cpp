@@ -11,6 +11,7 @@
 #include <cmath>
 
 #include "Environment.h"
+#include "KrustyPlazaZone.h"
 #include "Houses.h"
 #include "arcade/ArcadeZone.h"
 #include "KrustyKrab.h"
@@ -358,6 +359,10 @@ int main()
     KrustyKrabWoodShell krustyKrab(glm::vec3(0.0f, 0.0f, 44.0f));
     krustyKrab.init(env.getHeight(0.0f, 44.0f));
 
+    KrustyPlazaZone krustyPlaza(glm::vec3(0.0f, 0.0f, 44.0f), glm::vec3(0.0f, 0.0f, 12.0f));
+krustyPlaza.init(env.getHeight(0.0f, 44.0f));
+
+
     unsigned int rayVAO, rayVBO;
     glGenVertexArrays(1, &rayVAO);
     glGenBuffers(1, &rayVBO);
@@ -560,6 +565,7 @@ int main()
 
             traffic.draw(envProgram, deltaTime);
             arcade.draw(envProgram, model);
+            krustyPlaza.draw(envProgram);
             krustyKrab.draw(envProgram, krustyDoorOpen, deltaTime);
 
 
