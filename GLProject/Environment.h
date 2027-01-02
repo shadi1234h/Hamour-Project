@@ -34,7 +34,7 @@ public:
     UnderwaterCamera(glm::vec3 startPos = glm::vec3(0.0f, 7.0f, 78.0f))
         : Position(startPos), Front(glm::vec3(0.0f, 0.0f, -1.0f)),
           Up(glm::vec3(0.0f, 1.0f, 0.0f)), Yaw(-90.0f), Pitch(-2.0f),
-          Speed(45.0f), Sensitivity(0.25f), WalkMode(true),
+         Speed(22.0f), Sensitivity(0.12f), WalkMode(true),
           WallFlash(0.0f), LastLogTime(-10.0) {
         updateVectors();
     }
